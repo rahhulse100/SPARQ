@@ -8,7 +8,7 @@
 sparq_assess_many(data, analyses, stress_model = "uniform_random",
   retention = NULL, n_iterations = NULL, x_col = NULL, y_col = NULL,
   loss_model = NULL, seed = 1, failure_action = c("record", "stop"),
-  keep_perturbed_results = FALSE, preset = "standard", verbose = NULL, ...)
+  keep_perturbed_results = TRUE, preset = "standard", verbose = NULL, ...)
 }
 \section{Audit bundles}{
 \code{sparq_report_many()} writes a top-level summary, failure ledger, saved

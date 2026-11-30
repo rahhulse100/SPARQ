@@ -43,9 +43,12 @@ sparq_support_from_comparisons(comparison_table, n_iterations = nrow(comparison_
   \item{n_iterations}{Number of requested perturbation runs.}
   \item{full_result, perturbed_results}{Previously computed reference and
   perturbed outputs for \code{sparq_assess}.}
-  \item{full_rank, perturbed_rank, perturbed_result}{Ordered unique feature IDs
-  or a perturbed output passed to a comparator.}
-  \item{k}{Size of the ranked top-feature set.}
+  \item{full_rank, perturbed_rank, perturbed_result}{Ordered unique, nonempty
+  feature IDs or a perturbed output passed to a comparator. Ranked vectors must
+  contain at least \code{k} features; use \code{sparq_ranked_result()} to adapt
+  method-specific tables or named score vectors.}
+  \item{k}{Size of the ranked top-feature set. Both rankings must contain at
+  least this many features.}
   \item{full_partition, perturbed_partition}{Named vectors of observation IDs
   and labels.}
   \item{full_graph, perturbed_graph}{Canonical graph edge-ID vectors.}
@@ -57,7 +60,9 @@ sparq_support_from_comparisons(comparison_table, n_iterations = nrow(comparison_
 \value{
 \code{sparq_run} and \code{sparq_assess} return an assessment list with
 \code{summary}, \code{comparisons}, \code{failures}, and the reference result.
-Comparators return one comparison row. \code{sparq_support_from_comparisons}
+Comparators return one comparison row. The ranked comparator includes top-k
+agreement and candidate-universe diagnostics; instability remains one minus
+top-k Jaccard. \code{sparq_support_from_comparisons}
 returns a one-row support-quality table.
 }
 \examples{

@@ -22,12 +22,13 @@
 #' @param reliability_confidence Confidence level for a reliability decision.
 #' @param reference_scale Positive scale for scalar or custom instability.
 #' @param top_k Number of leading ranked features to compare.
-#' @param spatial_graph A declared two-column native spatial-neighbor graph.
-#'   Its first two columns are spot IDs. It is required for a partition result.
-#' @param min_agreement Minimum weighted spatial partition agreement that counts
-#'   as preservation.
-#' @param partition_weights Named nonnegative weights for global ARI, tolerant
-#'   boundary F1, and domain-adjacency Jaccard. They are normalized internally.
+#' @param spatial_graph A declared two-column fixed tissue-geometry evaluation
+#'   graph. Its first two columns are spot IDs. Define it once from the complete
+#'   tissue geometry, independently of the domain method, before any
+#'   perturbations. It is required for a partition result and is induced onto
+#'   the retained spots at comparison time.
+#' @param max_instability Largest value of `max(normalized_vi,
+#'   edge_disagreement)` that counts as preservation.
 #' @param min_jaccard Minimum top-k Jaccard overlap that counts as preservation.
 #' @param min_edge_jaccard Minimum edge Jaccard overlap that counts as
 #'   preservation.
@@ -90,29 +91,32 @@ sparq_analysis_spec <- function(
 #' @rdname sparq_analysis_spec
 #' @export
 sparq_partition_analysis <- function(
-    analysis_function, spatial_graph, min_agreement,
-    partition_weights = c(ari = 1, boundary_f1 = 1, adjacency_jaccard = 1),
+    analysis_function, spatial_graph, max_instability,
     required_reliability = 0.90,
     reliability_confidence = 0.95) {
   spatial_graph <- .sparq_spatial_partition_edges(spatial_graph)
-  sparq_check_number(min_agreement, "min_agreement", 0, 1)
+  sparq_check_number(max_instability, "max_instability", 0, 1)
   comparator <- function(full_result, perturbed_result) {
     sparq_compare_partition(
       full_result, perturbed_result,
-      edges = spatial_graph, weights = partition_weights
+      edges = spatial_graph
     )
   }
   out <- sparq_analysis_spec(
     analysis_function = analysis_function,
     output_type = "partition",
     comparator = comparator,
-    reliability_tolerance = 1 - min_agreement,
+    reliability_tolerance = max_instability,
     required_reliability = required_reliability,
     reliability_confidence = reliability_confidence,
-    rule_name = paste0("weighted_spatial_partition_agreement >= ", format(min_agreement, trim = TRUE))
+    rule_name = paste0(
+      "max(normalized_vi, edge_disagreement) <= ",
+      format(max_instability, trim = TRUE)
+    )
   )
   out$partition_graph <- spatial_graph
-  out$partition_weights <- partition_weights
+  out$partition_graph_role <- .sparq_partition_graph_role()
+  out$partition_instability_rule <- .sparq_partition_instability_rule()
   out
 }
 

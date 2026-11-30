@@ -1,4 +1,12 @@
-# Spatially aware diagnostics for discrete partition results.
+# Method-agnostic comparison of discrete spatial-domain partitions.
+
+.sparq_partition_graph_role <- function() {
+  "fixed_tissue_geometry_evaluation_graph"
+}
+
+.sparq_partition_instability_rule <- function() {
+  "maximum_normalized_vi_and_fixed_graph_edge_disagreement"
+}
 
 .sparq_spatial_partition_edges <- function(edges) {
   if (is.matrix(edges)) edges <- as.data.frame(edges, stringsAsFactors = FALSE)
@@ -25,24 +33,20 @@
 .sparq_align_partitions <- function(full_labels, perturbed_labels) {
   a_names <- names(full_labels)
   b_names <- names(perturbed_labels)
-  if (xor(is.null(a_names), is.null(b_names))) {
-    stop("Name both partitions by observation ID, or neither.", call. = FALSE)
+  if (is.null(a_names) || is.null(b_names)) {
+    stop("Spatial partitions must be named by unique spot IDs.", call. = FALSE)
   }
-  if (is.null(a_names)) {
-    if (length(full_labels) != length(perturbed_labels)) {
-      stop("Unequal partitions need observation-ID names for alignment.", call. = FALSE)
-    }
-    ids <- as.character(seq_along(full_labels))
-  } else {
-    if (anyNA(c(a_names, b_names)) || anyDuplicated(a_names) || anyDuplicated(b_names)) {
-      stop("Partition IDs must be unique and nonmissing.", call. = FALSE)
-    }
-    ids <- intersect(a_names, b_names)
-    full_labels <- full_labels[match(ids, a_names)]
-    perturbed_labels <- perturbed_labels[match(ids, b_names)]
+  if (anyNA(c(a_names, b_names)) || any(!nzchar(c(a_names, b_names))) ||
+      anyDuplicated(a_names) || anyDuplicated(b_names)) {
+    stop("Partition IDs must be unique, nonmissing, and nonempty.", call. = FALSE)
   }
-  if (length(full_labels) < 2L || anyNA(full_labels) || anyNA(perturbed_labels)) {
-    stop("At least two nonmissing aligned partition labels are required.", call. = FALSE)
+  ids <- intersect(a_names, b_names)
+  full_labels <- full_labels[match(ids, a_names)]
+  perturbed_labels <- perturbed_labels[match(ids, b_names)]
+  if (length(ids) < 2L || anyNA(full_labels) || anyNA(perturbed_labels) ||
+      any(!nzchar(as.character(full_labels))) ||
+      any(!nzchar(as.character(perturbed_labels)))) {
+    stop("At least two nonmissing, nonempty aligned partition labels are required.", call. = FALSE)
   }
   list(
     ids = as.character(ids),
@@ -51,227 +55,135 @@
   )
 }
 
-# Solve the maximum-weight one-to-one label matching problem. This is a local
-# implementation of the Hungarian algorithm so the package does not require a
-# new optimization dependency merely to compare spatial partitions.
-.sparq_maximum_overlap_matching <- function(overlap) {
-  if (!is.matrix(overlap) || !nrow(overlap) || !ncol(overlap)) {
-    stop("overlap must be a nonempty matrix.", call. = FALSE)
-  }
-  nr <- nrow(overlap)
-  nc <- ncol(overlap)
-  n <- max(nr, nc)
-  padded <- matrix(0, n, n)
-  padded[seq_len(nr), seq_len(nc)] <- overlap
-  cost <- max(padded) - padded
-
-  # p[j + 1] is the row currently assigned to column j; column zero is the
-  # augmenting-path sentinel. Indices are offset because R is one-based.
-  u <- numeric(n + 1L)
-  v <- numeric(n + 1L)
-  p <- integer(n + 1L)
-  way <- integer(n + 1L)
-  for (row in seq_len(n)) {
-    p[[1L]] <- row
-    j0 <- 1L
-    minv <- rep(Inf, n + 1L)
-    used <- rep(FALSE, n + 1L)
-    repeat {
-      used[[j0]] <- TRUE
-      i0 <- p[[j0]]
-      delta <- Inf
-      j1 <- NA_integer_
-      for (j in 2:(n + 1L)) {
-        if (!used[[j]]) {
-          current <- cost[i0, j - 1L] - u[i0 + 1L] - v[[j]]
-          if (current < minv[[j]]) {
-            minv[[j]] <- current
-            way[[j]] <- j0
-          }
-          if (minv[[j]] < delta) {
-            delta <- minv[[j]]
-            j1 <- j
-          }
-        }
-      }
-      for (j in seq_len(n + 1L)) {
-        if (used[[j]]) {
-          u[p[[j]] + 1L] <- u[p[[j]] + 1L] + delta
-          v[[j]] <- v[[j]] - delta
-        } else {
-          minv[[j]] <- minv[[j]] - delta
-        }
-      }
-      j0 <- j1
-      if (p[[j0]] == 0L) break
-    }
-    repeat {
-      j1 <- way[[j0]]
-      p[[j0]] <- p[[j1]]
-      j0 <- j1
-      if (j0 == 1L) break
-    }
-  }
-  assignment <- integer(n)
-  for (j in 2:(n + 1L)) {
-    if (p[[j]] > 0L) assignment[[p[[j]]]] <- j - 1L
-  }
-  assignment[seq_len(nr)]
+.sparq_partition_information_components <- function(full_labels, perturbed_labels) {
+  contingency <- table(full_labels, perturbed_labels)
+  n <- sum(contingency)
+  joint <- contingency / n
+  full_probability <- rowSums(joint)
+  perturbed_probability <- colSums(joint)
+  full_entropy <- -sum(full_probability[full_probability > 0] *
+    log(full_probability[full_probability > 0]))
+  perturbed_entropy <- -sum(perturbed_probability[perturbed_probability > 0] *
+    log(perturbed_probability[perturbed_probability > 0]))
+  independent <- outer(full_probability, perturbed_probability)
+  positive <- joint > 0
+  mutual_information <- sum(joint[positive] * log(joint[positive] / independent[positive]))
+  variation_of_information <- max(
+    0,
+    full_entropy + perturbed_entropy - 2 * mutual_information
+  )
+  normalized_vi <- variation_of_information / log(n)
+  list(
+    full_entropy = full_entropy,
+    perturbed_entropy = perturbed_entropy,
+    mutual_information = mutual_information,
+    variation_of_information = variation_of_information,
+    normalized_vi = min(1, max(0, normalized_vi))
+  )
 }
 
-.sparq_partition_label_map <- function(full_labels, perturbed_labels) {
-  overlap <- table(full_labels, perturbed_labels)
-  target <- rownames(overlap)
-  source <- colnames(overlap)
-  assignment <- .sparq_maximum_overlap_matching(unclass(overlap))
-  map <- stats::setNames(rep(NA_character_, length(source)), source)
-  for (row in seq_along(assignment)) {
-    col <- assignment[[row]]
-    if (col >= 1L && col <= length(source)) map[[col]] <- target[[row]]
-  }
-  # A perturbed label can be unmatched when a reference domain splits or a new
-  # domain appears. Keep each such label distinct rather than folding it into
-  # its largest-overlap reference label; folding would hide precisely the
-  # novel adjacency created by a fragmented spatial domain.
-  for (col in which(is.na(map))) {
-    map[[col]] <- paste0("__sparq_unmatched__", source[[col]])
-  }
-  map
+.sparq_partition_edge_components <- function(full_labels, perturbed_labels, edges) {
+  full_same_domain <- full_labels[edges$source] == full_labels[edges$target]
+  perturbed_same_domain <- perturbed_labels[edges$source] == perturbed_labels[edges$target]
+  changed <- full_same_domain != perturbed_same_domain
+  list(
+    edge_disagreement = mean(changed),
+    n_changed_edge_relations = sum(changed),
+    full_boundary_edge_fraction = mean(!full_same_domain),
+    perturbed_boundary_edge_fraction = mean(!perturbed_same_domain)
+  )
 }
 
-.sparq_partition_boundary_spots <- function(labels, undirected_edges) {
-  differs <- labels[undirected_edges$source] != labels[undirected_edges$target]
-  unique(c(undirected_edges$source[differs], undirected_edges$target[differs]))
-}
-
-.sparq_one_hop_closure <- function(ids, directed_edges) {
-  if (!length(ids)) return(character())
-  unique(c(ids, directed_edges$target[directed_edges$source %in% ids]))
-}
-
-.sparq_partition_adjacencies <- function(labels, undirected_edges) {
-  left <- labels[undirected_edges$source]
-  right <- labels[undirected_edges$target]
-  differs <- left != right
-  if (!any(differs)) return(character())
-  left <- left[differs]
-  right <- right[differs]
-  paste(pmin(left, right), pmax(left, right), sep = "\r")
-}
-
-#' Compare two spatial partitions using boundaries and domain adjacency
+#' Compare spatial partitions by global and local structural disagreement
 #'
-#' This optional comparator supplements global adjusted Rand index (ARI) with
-#' two spatial diagnostics. Boundary agreement asks whether spots at a domain
-#' interface remain at, or within one neighborhood hop of, an interface after
-#' a native rerun. Domain-adjacency agreement asks whether pairs of touching
-#' domains remain touching after a one-to-one maximum-overlap matching of
-#' rerun labels to reference labels. Unmatched rerun domains remain distinct,
-#' so a domain split introduces a detectable new adjacency.
+#' This comparator evaluates the partition returned by any spatial-domain
+#' method without using method internals or pathology labels. It aligns the
+#' reference and rerun partitions by shared spot ID and induces one fixed
+#' full-tissue geometry graph onto those aligned spots.
 #'
-#' The comparator aligns partitions by their shared named spot IDs, then
-#' induces the supplied spatial graph on those spots. It therefore works when
-#' a perturbation rerun contains only retained spots. No pathology labels or
-#' clean-reference result are used.
-#'
-#' `instability` is one minus a declared weighted mean of ARI, tolerant
-#' boundary F1, and adjacency Jaccard. The weights are deliberately explicit:
-#' users should pre-specify them for a study rather than tune them against
-#' held-out outcomes.
+#' Global change is normalized variation of information (VI divided by the
+#' natural logarithm of the number of aligned spots). Local change is the
+#' fraction of fixed-graph edges whose same-domain versus different-domain
+#' relationship changes. The authoritative `instability` is the maximum of
+#' these two values, so severe global or local damage cannot be hidden by a
+#' smaller component. ARI is retained as a diagnostic and does not control the
+#' decision.
 #'
 #' @param full_labels Named reference partition labels.
 #' @param perturbed_labels Named rerun partition labels.
-#' @param edges A two-column spot-neighborhood edge table or matrix. Edges are
-#'   treated as undirected and may contain each relationship once or twice.
-#' @param weights Named nonnegative weights for `ari`, `boundary_f1`, and
-#'   `adjacency_jaccard`. They must sum to a positive value and are normalized
-#'   internally. The default gives each component equal weight.
+#' @param edges A two-column fixed full-tissue geometry evaluation graph.
+#'   Define it once from complete tissue coordinates, independently of the
+#'   domain method and before perturbation. The graph is induced onto shared
+#'   retained spots; it is never rebuilt from a rerun result.
 #'
-#' @return A one-row data frame containing ARI, tolerant boundary precision,
-#' recall and F1, domain-adjacency Jaccard, component weights, and the combined
-#' nonnegative `instability`.
+#' @return A one-row data frame containing normalized VI, fixed-graph edge
+#'   disagreement, their raw supporting components, diagnostic ARI, and
+#'   `instability = max(normalized_vi, edge_disagreement)`.
 #' @export
-sparq_compare_spatial_partition <- function(
-    full_labels, perturbed_labels, edges,
-    weights = c(ari = 1, boundary_f1 = 1, adjacency_jaccard = 1)) {
+sparq_compare_spatial_partition <- function(full_labels, perturbed_labels, edges) {
   aligned <- .sparq_align_partitions(full_labels, perturbed_labels)
   graph <- .sparq_spatial_partition_edges(edges)
-  graph <- graph[graph$source %in% aligned$ids & graph$target %in% aligned$ids, , drop = FALSE]
-  if (!nrow(graph)) {
-    stop("No supplied neighborhood edges remain after partition alignment.", call. = FALSE)
+  graph_vertices <- unique(c(graph$source, graph$target))
+  missing_vertices <- setdiff(aligned$ids, graph_vertices)
+  if (length(missing_vertices)) {
+    stop(
+      "The fixed tissue-geometry evaluation graph lacks aligned spot IDs: ",
+      paste(head(missing_vertices, 5L), collapse = ", "),
+      call. = FALSE
+    )
   }
+  graph <- graph[
+    graph$source %in% aligned$ids & graph$target %in% aligned$ids,
+    , drop = FALSE
+  ]
   undirected <- graph[graph$source < graph$target, , drop = FALSE]
   if (!nrow(undirected)) {
-    stop("No undirected neighborhood edges remain after partition alignment.", call. = FALSE)
-  }
-  needed <- c("ari", "boundary_f1", "adjacency_jaccard")
-  if (is.null(names(weights)) || !setequal(names(weights), needed) ||
-      any(!is.finite(weights)) || any(weights < 0) || sum(weights) <= 0) {
-    stop("weights must be named ari, boundary_f1, and adjacency_jaccard, with nonnegative values and positive sum.", call. = FALSE)
-  }
-  weights <- weights[needed] / sum(weights)
-
-  ari <- .sparq_partition_ari_component(aligned$full, aligned$perturbed)$ari
-  full_boundary <- .sparq_partition_boundary_spots(aligned$full, undirected)
-  perturbed_boundary <- .sparq_partition_boundary_spots(aligned$perturbed, undirected)
-  full_reachable <- .sparq_one_hop_closure(full_boundary, graph)
-  perturbed_reachable <- .sparq_one_hop_closure(perturbed_boundary, graph)
-  boundary_precision <- if (!length(perturbed_boundary)) {
-    if (!length(full_boundary)) 1 else 0
-  } else mean(perturbed_boundary %in% full_reachable)
-  boundary_recall <- if (!length(full_boundary)) {
-    if (!length(perturbed_boundary)) 1 else 0
-  } else mean(full_boundary %in% perturbed_reachable)
-  boundary_f1 <- if (boundary_precision + boundary_recall == 0) 0 else {
-    2 * boundary_precision * boundary_recall / (boundary_precision + boundary_recall)
+    stop("No supplied neighborhood edges remain after partition alignment.", call. = FALSE)
   }
 
-  label_map <- .sparq_partition_label_map(aligned$full, aligned$perturbed)
-  remapped_perturbed <- unname(label_map[aligned$perturbed])
-  names(remapped_perturbed) <- names(aligned$perturbed)
-  full_adjacency <- unique(.sparq_partition_adjacencies(aligned$full, undirected))
-  perturbed_adjacency <- unique(.sparq_partition_adjacencies(remapped_perturbed, undirected))
-  adjacency_union <- union(full_adjacency, perturbed_adjacency)
-  adjacency_jaccard <- if (!length(adjacency_union)) 1 else {
-    length(intersect(full_adjacency, perturbed_adjacency)) / length(adjacency_union)
-  }
-  agreement <- c(ari = ari, boundary_f1 = boundary_f1, adjacency_jaccard = adjacency_jaccard)
-  instability <- 1 - sum(weights * agreement)
+  information <- .sparq_partition_information_components(
+    aligned$full, aligned$perturbed
+  )
+  edge <- .sparq_partition_edge_components(
+    aligned$full, aligned$perturbed, undirected
+  )
+  ari <- .sparq_partition_ari_component(
+    aligned$full, aligned$perturbed
+  )$ari
+  instability <- max(information$normalized_vi, edge$edge_disagreement)
+
   data.frame(
-    ari = ari,
-    boundary_precision = boundary_precision,
-    boundary_recall = boundary_recall,
-    boundary_f1 = boundary_f1,
-    adjacency_jaccard = adjacency_jaccard,
-    ari_weight = unname(weights[["ari"]]),
-    boundary_f1_weight = unname(weights[["boundary_f1"]]),
-    adjacency_jaccard_weight = unname(weights[["adjacency_jaccard"]]),
+    normalized_vi = information$normalized_vi,
+    edge_disagreement = edge$edge_disagreement,
     instability = instability,
+    ari = ari,
+    variation_of_information = information$variation_of_information,
+    full_entropy = information$full_entropy,
+    perturbed_entropy = information$perturbed_entropy,
+    mutual_information = information$mutual_information,
     n_aligned = length(aligned$ids),
-    n_reference_boundary_spots = length(full_boundary),
-    n_rerun_boundary_spots = length(perturbed_boundary),
+    n_full_domains = length(unique(aligned$full)),
+    n_perturbed_domains = length(unique(aligned$perturbed)),
+    n_evaluation_edges = nrow(undirected),
+    n_changed_edge_relations = edge$n_changed_edge_relations,
+    full_boundary_edge_fraction = edge$full_boundary_edge_fraction,
+    perturbed_boundary_edge_fraction = edge$perturbed_boundary_edge_fraction,
+    instability_rule = .sparq_partition_instability_rule(),
     stringsAsFactors = FALSE
   )
 }
 
-#' Compare spatial-domain partitions in their native spatial output space
+#' Compare spatial-domain partitions in a fixed tissue-geometry space
 #'
-#' This is SPARQ's public comparator for partition-valued spatial analyses.
-#' It requires the analysis's declared native neighborhood graph and combines
-#' global label agreement, tolerant boundary agreement, and domain-adjacency
-#' agreement. It does not use pathology or an external clean reference.
+#' Public alias for [sparq_compare_spatial_partition()].
 #'
 #' @inheritParams sparq_compare_spatial_partition
-#' @return A one-row spatial partition comparison table. See
-#'   [sparq_compare_spatial_partition()] for its columns.
+#' @return A one-row spatial partition comparison table.
 #' @export
-sparq_compare_partition <- function(
-    full_labels, perturbed_labels, edges,
-    weights = c(ari = 1, boundary_f1 = 1, adjacency_jaccard = 1)) {
+sparq_compare_partition <- function(full_labels, perturbed_labels, edges) {
   sparq_compare_spatial_partition(
     full_labels = full_labels,
     perturbed_labels = perturbed_labels,
-    edges = edges,
-    weights = weights
+    edges = edges
   )
 }

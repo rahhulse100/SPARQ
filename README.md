@@ -139,12 +139,15 @@ SPARQ does not assign a biological tolerance silently.
 ```r
 domain_analysis <- sparq_partition_analysis(
   analysis_function = run_domains,
-  spatial_graph = banksy_native_neighbor_edges,
-  min_agreement = 0.60
+  spatial_graph = fixed_tissue_geometry_edges,
+  max_instability = domain_tolerance
 )
 
 gene_analysis <- sparq_ranked_analysis(
-  analysis_function = run_gene_ranking,
+  analysis_function = function(x) {
+    result <- run_gene_ranking(x)
+    sparq_ranked_result(result, feature_col = "gene", score_col = "statistic")
+  },
   top_k = 100,
   min_jaccard = 0.60
 )
@@ -165,44 +168,53 @@ The four built-in result classes are:
 
 | Result class | Examples | Comparator | Preservation rule |
 | --- | --- | --- | --- |
-| `partition` | spatial domains, clusters, cell labels | global ARI + tolerant boundary F1 + domain-adjacency Jaccard | explicit minimum weighted spatial agreement |
+| `partition` | spatial domains, clusters, cell labels | normalized VI + fixed-graph edge disagreement | explicit maximum structural instability |
 | `ranked` | genes, pathways, ligand--receptor pairs | top-*k* Jaccard, replacement, rank correlation | explicit minimum top-*k* Jaccard |
 | `graph` | neighborhood or interaction edges | edge Jaccard | explicit minimum edge Jaccard |
 | `scalar` | activity, abundance, effect size | normalized absolute change | explicit maximum normalized change |
+
+Ranked methods may return different table and score formats, but SPARQ's
+comparator receives one common object: at least `top_k` ordered, unique,
+nonempty feature IDs. `sparq_ranked_result()` converts an explicitly selected
+method table or named score vector into that contract and resolves score ties
+deterministically by feature ID. SPARQ does not infer which table column is the
+gene identifier or which direction of a method-specific statistic is better.
 
 For a result outside these classes, use `sparq_custom_analysis()` and supply a
 comparator that returns a non-negative `instability` column.
 
 ### Spatial domain partitions
 
-For a spatial-domain method such as BANKSY, SPARQ uses three quantities by
-default: global ARI, tolerant boundary F1, and domain-adjacency Jaccard. A
-boundary spot has at least one neighbor in another domain; a one-hop tolerance
-treats a small interface displacement as agreement. Domain adjacency asks
-whether pairs of touching domains remain touching after one-to-one
-maximum-overlap label matching. The analysis's native spatial graph is
-required; SPARQ never silently substitutes a generic k-nearest-neighbor graph.
+For a spatial-domain method such as BANKSY, SPARQ measures global partition
+change with normalized variation of information and local spatial change with
+fixed-graph edge disagreement. The authoritative instability is the maximum
+of the two components, so a severe global or local failure cannot be hidden by
+the other value. ARI is retained only as a diagnostic. A fixed tissue-geometry
+evaluation graph is required. Define it once from the complete tissue geometry,
+independently of the domain method, before perturbation; SPARQ induces that same
+graph onto retained spots and never rebuilds it from a perturbed result.
 
 ```r
-# Two columns of spot IDs defining the fixed native spatial neighborhood graph.
-banksy_edges <- baseline_neighbor_edges
+# Two columns of spot IDs defining the fixed tissue-geometry evaluation graph.
+# This graph is independent of BANKSY and is shared by every domain method.
+tissue_edges <- fixed_tissue_geometry_edges
 
 assessment <- sparq_assess_procurement_adaptive(
   data = spot_data,
   analysis_function = run_banksy_domains,
   output_type = "partition",
-  partition_graph = banksy_edges,
+  partition_graph = tissue_edges,
   x_col = "x", y_col = "y", quality_col = "library_size",
-  reliability_tolerance = 0.40,
+  reliability_tolerance = domain_tolerance,
   required_reliability = 0.90,
   reliability_confidence = 0.95
 )
 ```
 
-Here `reliability_tolerance = 0.40` means a weighted agreement of at least
-0.60. The weights and tolerance are study choices, not quantities SPARQ learns
-from pathology or a held-out clean result. The comparator does not reconstruct
-missing spots or alter BANKSY labels.
+The tolerance is an explicit study choice on
+`max(normalized_vi, edge_disagreement)`; SPARQ does not infer it from pathology
+or a held-out clean result. The comparator does not reconstruct missing spots
+or alter BANKSY labels.
 
 The assessment functions remain separate by design.  `sparq_assess_many()` is
 for several analyses on the same retained-spot sets;
@@ -240,7 +252,7 @@ assessment <- sparq_assess_script(
   input_object = "seurat_obj",
   result_object = "banksy_domains",
   output_type = "partition",
-  partition_graph = banksy_native_neighbor_edges,
+  partition_graph = fixed_tissue_geometry_edges,
   retention = 0.75,
   n_iterations = 100
 )
@@ -263,7 +275,7 @@ assessment <- sparq_assess_spatial(
     # Return named spot labels, e.g. setNames(new_domains, colnames(x)).
   },
   output_type = "partition",
-  partition_graph = banksy_native_neighbor_edges,
+  partition_graph = fixed_tissue_geometry_edges,
   retention = 0.75,
   n_iterations = 100
 )
@@ -410,7 +422,7 @@ cohort <- sparq_assess_cohort_workflow(
   sample_data = sections,
   analysis_function = run_analysis,
   output_type = "partition",
-  partition_graph = native_neighbor_edges,
+  partition_graph = fixed_tissue_geometry_edges,
   preset = "standard",
   output_dir = "sparq_cohort_output"
 )

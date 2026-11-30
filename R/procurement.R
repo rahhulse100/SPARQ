@@ -19,11 +19,11 @@
 #' @param comparator Optional output comparator. When supplied, it replaces the
 #'   default comparator for `output_type`. This enables an explicitly declared
 #'   output-specific comparison such as [sparq_compare_spatial_partition()].
-#' @param partition_graph Declared native spatial-neighbor graph for a
-#'   partition assessment. It is required even when a custom comparator is
-#'   supplied, so the analysis's native graph remains auditable.
-#' @param partition_weights Named weights for ARI, tolerant boundary F1, and
-#'   domain-adjacency Jaccard.
+#' @param partition_graph Declared fixed tissue-geometry evaluation graph for a
+#'   partition assessment. Define it once from the complete tissue geometry,
+#'   independently of the domain method, before any perturbations. It is
+#'   required even when a custom comparator is supplied so the evaluation
+#'   geometry remains auditable.
 #' @param x_col,y_col Optional names of finite numeric coordinate columns.
 #'   They are required by `"contiguous_hole"` and `"edge_weighted"` scenarios.
 #' @param quality_col Optional name of a finite numeric spot-level quality
@@ -72,7 +72,6 @@ sparq_assess_procurement <- function(
     output_type = c("scalar", "ranked", "partition", "graph"),
     comparator = NULL,
     partition_graph = NULL,
-    partition_weights = c(ari = 1, boundary_f1 = 1, adjacency_jaccard = 1),
     x_col = NULL, y_col = NULL, quality_col = NULL, scenarios = NULL,
     retention = NULL, n_iterations = NULL, preset = "standard",
     quality_direction = c("higher_quality_retained", "lower_quality_retained"),
@@ -84,7 +83,7 @@ sparq_assess_procurement <- function(
   quality_direction <- match.arg(quality_direction)
   validated_partition_graph <- if (output_type == "partition") {
     if (is.null(partition_graph)) {
-      stop("partition_graph is required for a partition assessment; supply the native spatial-neighbor graph used by the analysis.", call. = FALSE)
+      stop("partition_graph is required for a partition assessment; supply one fixed tissue-geometry evaluation graph defined independently of the domain method before perturbation.", call. = FALSE)
     }
     .sparq_spatial_partition_edges(partition_graph)
   } else {
@@ -222,7 +221,6 @@ sparq_assess_procurement <- function(
       output_type = output_type,
       comparator = comparator,
       partition_graph = partition_graph,
-      partition_weights = partition_weights,
       stress_model = "uniform_random",
       retention = retention,
       n_iterations = n_iterations,
@@ -314,8 +312,9 @@ sparq_assess_procurement <- function(
       edge_strength = edge_strength,
       reference_scale = reference_scale,
       seed = seed,
+      partition_graph_role = if (is.null(validated_partition_graph)) NA_character_ else .sparq_partition_graph_role(),
       partition_graph_fingerprint = if (is.null(validated_partition_graph)) NA_character_ else sparq_fingerprint(validated_partition_graph),
-      partition_weights = if (is.null(validated_partition_graph)) NULL else partition_weights
+      partition_instability_rule = if (is.null(validated_partition_graph)) NA_character_ else .sparq_partition_instability_rule()
     ),
     interpretation = interpretation
   )
@@ -337,9 +336,10 @@ sparq_assess_procurement <- function(
 #'   reference_scale,seed,verbose See [sparq_assess_procurement()].
 #' @param output_type One of `"scalar"`, `"ranked"`, `"partition"`, or
 #'   `"graph"`.
-#' @param comparator,partition_graph,partition_weights See
+#' @param comparator,partition_graph See
 #'   [sparq_assess_procurement()]. A partition assessment always requires its
-#'   declared native graph, including with a custom comparator.
+#'   declared fixed tissue-geometry evaluation graph, including with a custom
+#'   comparator.
 #' @param top_k Ranking depth for a ranked result.
 #' @param retention Fraction of spots retained in every scenario.
 #' @param reliability_tolerance Maximum normalized comparator distance that is
@@ -358,7 +358,6 @@ sparq_assess_procurement_adaptive <- function(
     output_type = c("scalar", "ranked", "partition", "graph"),
     comparator = NULL,
     partition_graph = NULL,
-    partition_weights = c(ari = 1, boundary_f1 = 1, adjacency_jaccard = 1),
     x_col = NULL, y_col = NULL, quality_col = NULL, scenarios = NULL,
     retention = 0.75, quality_direction = c("higher_quality_retained", "lower_quality_retained"),
     quality_strength = 1, edge_strength = 1, top_k = 100,
@@ -371,7 +370,7 @@ sparq_assess_procurement_adaptive <- function(
   quality_direction <- match.arg(quality_direction)
   validated_partition_graph <- if (output_type == "partition") {
     if (is.null(partition_graph)) {
-      stop("partition_graph is required for a partition assessment; supply the native spatial-neighbor graph used by the analysis.", call. = FALSE)
+      stop("partition_graph is required for a partition assessment; supply one fixed tissue-geometry evaluation graph defined independently of the domain method before perturbation.", call. = FALSE)
     }
     .sparq_spatial_partition_edges(partition_graph)
   } else {
@@ -434,7 +433,7 @@ sparq_assess_procurement_adaptive <- function(
   if (is.null(comparator) && output_type == "partition") {
     comparator <- function(full_result, perturbed_result) {
       sparq_compare_partition(full_result, perturbed_result,
-        edges = partition_graph, weights = partition_weights)
+        edges = partition_graph)
     }
   } else if (is.null(comparator)) {
     comparator <- switch(output_type,
@@ -503,8 +502,9 @@ sparq_assess_procurement_adaptive <- function(
       reliability_confidence = reliability_confidence, batch_size = batch_size,
       min_iterations = min_iterations, max_iterations = max_iterations,
       reference_scale = reference_scale, seed = seed,
+      partition_graph_role = if (is.null(validated_partition_graph)) NA_character_ else .sparq_partition_graph_role(),
       partition_graph_fingerprint = if (is.null(validated_partition_graph)) NA_character_ else sparq_fingerprint(validated_partition_graph),
-      partition_weights = if (is.null(validated_partition_graph)) NULL else partition_weights),
+      partition_instability_rule = if (is.null(validated_partition_graph)) NA_character_ else .sparq_partition_instability_rule()),
     interpretation = "Each declared support-loss scenario was evaluated independently with adaptive stopping. SPARQ assesses sensitivity; it does not reconstruct unavailable tissue or correct the original analysis."
   )
   class(out) <- c("sparq_procurement_adaptive_assessment", "sparq_procurement_assessment")

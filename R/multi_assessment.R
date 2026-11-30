@@ -20,7 +20,7 @@ sparq_assess_many <- function(
     data, analyses, stress_model = "uniform_random", retention = NULL,
     n_iterations = NULL, x_col = NULL, y_col = NULL, loss_model = NULL,
     seed = 1, failure_action = c("record", "stop"),
-    keep_perturbed_results = FALSE, preset = "standard", verbose = NULL, ...) {
+    keep_perturbed_results = TRUE, preset = "standard", verbose = NULL, ...) {
   failure_action <- match.arg(failure_action)
   if (!is.data.frame(data) || !nrow(data)) stop("data must be a nonempty data.frame.", call. = FALSE)
   if (!is.list(analyses) || !length(analyses) || is.null(names(analyses)) ||
@@ -38,14 +38,14 @@ sparq_assess_many <- function(
     type <- match.arg(spec$output_type, c("scalar", "ranked", "partition", "graph"))
     if (type == "partition") {
       if (is.null(spec$partition_graph)) {
-        stop("A partition analysis must use sparq_partition_analysis() with its declared native spatial graph.", call. = FALSE)
+        stop("A partition analysis must use sparq_partition_analysis() with one fixed tissue-geometry evaluation graph defined independently of the domain method.", call. = FALSE)
       }
       .sparq_spatial_partition_edges(spec$partition_graph)
     }
     if (is.function(spec$comparator)) return(spec$comparator)
     if (type == "scalar") return(sparq_compare_scalar)
     if (type == "partition") {
-      stop("A partition analysis must use sparq_partition_analysis() with its declared native spatial graph.", call. = FALSE)
+      stop("A partition analysis must use sparq_partition_analysis() with one fixed tissue-geometry evaluation graph defined independently of the domain method.", call. = FALSE)
     }
     if (type == "graph") return(sparq_compare_graph)
     k <- if (is.null(spec$top_k)) 100L else as.integer(spec$top_k)

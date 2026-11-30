@@ -135,7 +135,7 @@ sparq_validate_workflow <- function(data, analysis_function,
   }
   if (output_type == "partition") {
     if (is.null(partition_graph)) {
-      stop("partition_graph is required for a partition assessment; supply the native spatial-neighbor graph used by the analysis.", call. = FALSE)
+      stop("partition_graph is required for a partition assessment; supply one fixed tissue-geometry evaluation graph defined independently of the domain method before perturbation.", call. = FALSE)
     }
     graph <- .sparq_spatial_partition_edges(partition_graph)
     vertices <- unique(c(graph$source, graph$target))

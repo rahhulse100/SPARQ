@@ -12,6 +12,7 @@ export(sparq_custom_analysis)
 
 export(sparq_compare_scalar)
 export(sparq_compare_ranked)
+export(sparq_ranked_result)
 export(sparq_compare_partition)
 export(sparq_compare_spatial_partition)
 export(sparq_compare_graph)

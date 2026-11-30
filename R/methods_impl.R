@@ -345,28 +345,117 @@ function (full_labels, perturbed_labels)
     else (nij - expected)/denom
     data.frame(ari = ari, instability = 1 - ari, n_aligned = sum(tab))
 }
-sparq_compare_ranked <-
-function (full_rank, perturbed_rank, k = 100)
-{
+#' Standardize a method's ranked-feature output
+#'
+#' Converts common method outputs into SPARQ's method-agnostic ranked-result
+#' contract: an ordered character vector of unique, nonempty feature IDs.
+#' Data-frame columns are always selected explicitly. Named numeric score
+#' vectors are ordered by score with feature IDs taken from their names. Score
+#' ties are broken by feature ID so repeated runs are deterministic.
+#'
+#' @param x An ordered atomic feature vector, a named numeric score vector, or
+#'   a data frame containing feature IDs and optionally scores.
+#' @param feature_col For a data frame, the name of the feature-ID column.
+#' @param score_col Optional name of a finite numeric score column. When absent,
+#'   the input row order is retained.
+#' @param decreasing Whether larger scores rank first.
+#' @return An ordered character vector of unique feature IDs.
+#' @export
+sparq_ranked_result <- function(x, feature_col = NULL, score_col = NULL,
+                                decreasing = TRUE) {
+    if (!is.logical(decreasing) || length(decreasing) != 1L || is.na(decreasing)) {
+        stop("decreasing must be TRUE or FALSE.", call. = FALSE)
+    }
+    if (is.data.frame(x)) {
+        if (!is.character(feature_col) || length(feature_col) != 1L ||
+            is.na(feature_col) || !feature_col %in% names(x)) {
+            stop("feature_col must explicitly name a feature-ID column.", call. = FALSE)
+        }
+        ids <- as.character(x[[feature_col]])
+        if (!is.null(score_col)) {
+            if (!is.character(score_col) || length(score_col) != 1L ||
+                is.na(score_col) || !score_col %in% names(x)) {
+                stop("score_col must name a score column.", call. = FALSE)
+            }
+            scores <- x[[score_col]]
+            if (!is.numeric(scores) || any(!is.finite(scores))) {
+                stop("score_col must contain finite numeric scores.", call. = FALSE)
+            }
+            ids <- ids[order(if (decreasing) -scores else scores, ids)]
+        }
+    } else if (is.atomic(x) && is.null(dim(x))) {
+        if (!is.null(score_col) || !is.null(feature_col)) {
+            stop("feature_col and score_col apply only to data-frame inputs.", call. = FALSE)
+        }
+        if (is.numeric(x) && !is.null(names(x)) &&
+            length(names(x)) == length(x) && all(nzchar(names(x)))) {
+            if (any(!is.finite(x))) {
+                stop("Named score vectors must contain finite numeric scores.", call. = FALSE)
+            }
+            ids <- names(x)[order(if (decreasing) -x else x, names(x))]
+        } else {
+            ids <- as.character(x)
+        }
+    } else {
+        stop("x must be an ordered atomic vector, named numeric score vector, or data frame.", call. = FALSE)
+    }
+    if (!length(ids) || anyNA(ids) || any(!nzchar(trimws(ids))) || anyDuplicated(ids)) {
+        stop("Ranked feature identifiers must be unique, nonmissing, and nonempty.", call. = FALSE)
+    }
+    unname(ids)
+}
+
+.sparq_validate_ranked_result <- function(x, k, argument) {
+    if (is.data.frame(x) || is.matrix(x) || is.array(x) || is.list(x)) {
+        stop(argument, " must be an ordered feature-ID vector; use sparq_ranked_result() to adapt a method table or score vector.", call. = FALSE)
+    }
+    if (!is.atomic(x)) {
+        stop(argument, " must be an ordered atomic feature-ID vector.", call. = FALSE)
+    }
+    if (is.numeric(x) && !is.null(names(x)) &&
+        length(names(x)) == length(x) && all(nzchar(names(x)))) {
+        stop(argument, " appears to be a named score vector; convert it with sparq_ranked_result() before comparison.", call. = FALSE)
+    }
+    ids <- as.character(x)
+    if (anyNA(ids) || any(!nzchar(trimws(ids))) || anyDuplicated(ids)) {
+        stop("Ranked feature identifiers must be unique, nonmissing, and nonempty.", call. = FALSE)
+    }
+    if (length(ids) < k) {
+        stop(argument, " contains ", length(ids), " features but k = ", k,
+            "; return at least k ordered feature IDs.", call. = FALSE)
+    }
+    ids
+}
+
+sparq_compare_ranked <- function(full_rank, perturbed_rank, k = 100) {
     sparq_check_number(k, "k", 1, integer = TRUE)
-    full_rank <- as.character(full_rank)
-    perturbed_rank <- as.character(perturbed_rank)
-    if (anyNA(c(full_rank, perturbed_rank)) || anyDuplicated(full_rank) ||
-        anyDuplicated(perturbed_rank))
-        stop("Ranked feature identifiers must be unique and nonmissing.")
+    full_rank <- .sparq_validate_ranked_result(full_rank, k, "full_rank")
+    perturbed_rank <- .sparq_validate_ranked_result(perturbed_rank, k, "perturbed_rank")
     a <- head(full_rank, k)
     b <- head(perturbed_rank, k)
-    if (!length(a) || !length(b))
-        stop("Ranked feature sets must not be empty.")
     common <- intersect(full_rank, perturbed_rank)
-    rho <- if (length(common) >= 2L)
+    rank_union <- union(full_rank, perturbed_rank)
+    rho <- if (length(common) >= 2L) {
         stats::cor(match(common, full_rank), match(common, perturbed_rank),
             method = "spearman")
-    else NA_real_
-    j <- length(intersect(a, b))/length(union(a, b))
-    data.frame(spearman = rho, jaccard = j, replacement = 1 -
-        length(intersect(a, b))/length(a), instability = 1 -
-        j, n_rank_common = length(common))
+    } else {
+        NA_real_
+    }
+    top_intersection <- length(intersect(a, b))
+    j <- top_intersection/length(union(a, b))
+    data.frame(
+        spearman = rho,
+        jaccard = j,
+        replacement = 1 - top_intersection/k,
+        instability = 1 - j,
+        top_k = k,
+        n_top_intersection = top_intersection,
+        n_full_rank = length(full_rank),
+        n_perturbed_rank = length(perturbed_rank),
+        n_rank_common = length(common),
+        n_rank_union = length(rank_union),
+        candidate_jaccard = length(common)/length(rank_union)
+    )
 }
 sparq_compare_scalar <-
 function (full_result, perturbed_result)
@@ -844,7 +933,7 @@ function (data, analysis_function, comparator, stress_model = "uniform_random",
     x_col = NULL, y_col = NULL, custom_function = NULL, reference_scale = 1,
     seed = 1, cache_dir = NULL, resume = TRUE, cache_key = NULL,
     failure_action = c("record", "stop"), full_result = NULL,
-    keep_perturbed_results = FALSE, verbose = NULL, progress_every = NULL,
+    keep_perturbed_results = TRUE, verbose = NULL, progress_every = NULL,
     preset = "standard", min_iterations = NULL,
     instability_bootstrap_B = NULL, reliability_tolerance = NULL,
     required_reliability = 0.9, reliability_confidence = 0.95,

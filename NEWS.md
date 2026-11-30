@@ -2,16 +2,32 @@
 
 ## Development
 
+- Replaced the spatial-partition ARI/boundary-F1/domain-adjacency weighted
+  comparator with two direct, method-agnostic components: normalized variation
+  of information and fixed-graph edge disagreement. Authoritative instability
+  is their maximum; ARI remains diagnostic. Partition weights were removed.
+- Complete perturbed outputs are retained by default across core, workflow,
+  adaptive, and multi-analysis interfaces.
+- Spatial-partition assessment now defines `partition_graph` as a fixed
+  tissue-geometry evaluation graph created independently of the domain method
+  before perturbation. Assessments record this role alongside the existing
+  graph fingerprint. The scoring equation is unchanged.
+- Added `sparq_ranked_result()` as an explicit adapter for method-specific
+  ranking tables and named score vectors. The ranked comparator now rejects
+  ambiguous containers and rankings shorter than the declared `top_k`, and
+  records candidate-universe diagnostics without changing top-k Jaccard
+  instability.
+
 ## 0.2.0
 
-- Spatial-domain partition assessments now require the analysis's declared
-  native spatial-neighbor graph and use a three-part agreement by default:
+- Spatial-domain partition assessments require a declared fixed
+  tissue-geometry evaluation graph and use a three-part agreement by default:
   global ARI, one-hop-tolerant boundary F1, and matched domain-adjacency
   Jaccard. The default instability is one minus their equally weighted mean.
   This applies to workflow, fixed procurement, adaptive procurement, and
-  multi-analysis partition assessments. No generic geometric graph is created
-  silently.
-- `sparq_partition_analysis()` now records the native graph, the weighted
+  multi-analysis partition assessments. The graph is defined independently of
+  the domain method before perturbation; no graph is created silently.
+- `sparq_partition_analysis()` records the fixed evaluation graph, the weighted
   spatial agreement threshold, and any predeclared component weights.
 
 - Added `sparq_assess_many()` and `sparq_report_many()` for paired evaluation
