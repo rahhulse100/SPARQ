@@ -299,20 +299,252 @@ function (score, truth)
         9.9999999999999998e-13)
     tab[best[ceiling(length(best)/2)], , drop = FALSE]
 }
-sparq_compare_graph <-
-function (full_edges, perturbed_edges)
-{
-    if (is.data.frame(full_edges) || is.data.frame(perturbed_edges))
-        stop("Supply canonical edge-ID vectors, not edge data frames.")
+.sparq_network_encode <- function(x) {
+    x <- enc2utf8(as.character(x))
+    paste0(nchar(x, type = "bytes"), ":", x)
+}
+.sparq_network_edge_key <- function(source, target, layer) {
+    paste0(
+        .sparq_network_encode(source),
+        .sparq_network_encode(target),
+        .sparq_network_encode(layer)
+    )
+}
+sparq_network_result <- function(edges, nodes, source_col = "source",
+    target_col = "target", weight_col = NULL, layer_cols = NULL,
+    directed = TRUE) {
+    if (!is.data.frame(edges)) {
+        stop("edges must be a data frame.", call. = FALSE)
+    }
+    if (!is.character(source_col) || length(source_col) != 1L ||
+        !source_col %in% names(edges) || !is.character(target_col) ||
+        length(target_col) != 1L || !target_col %in% names(edges)) {
+        stop("source_col and target_col must name columns in edges.", call. = FALSE)
+    }
+    if (!is.logical(directed) || length(directed) != 1L || is.na(directed)) {
+        stop("directed must be TRUE or FALSE.", call. = FALSE)
+    }
+    nodes <- as.character(nodes)
+    if (!length(nodes) || anyNA(nodes) || any(!nzchar(nodes)) || anyDuplicated(nodes)) {
+        stop("nodes must be a nonempty vector of unique, nonmissing node IDs.",
+            call. = FALSE)
+    }
+    source <- as.character(edges[[source_col]])
+    target <- as.character(edges[[target_col]])
+    if (anyNA(c(source, target)) || any(!nzchar(c(source, target)))) {
+        stop("Network endpoints must be nonmissing, nonempty node IDs.", call. = FALSE)
+    }
+    if (any(source == target)) {
+        stop("Self-loop edges are not supported by the network comparator.",
+            call. = FALSE)
+    }
+    missing_nodes <- setdiff(unique(c(source, target)), nodes)
+    if (length(missing_nodes)) {
+        stop("edges contain endpoints absent from nodes: ",
+            paste(head(missing_nodes, 5L), collapse = ", "), call. = FALSE)
+    }
+    if (is.null(weight_col)) {
+        weight <- rep(1, nrow(edges))
+    } else {
+        if (!is.character(weight_col) || length(weight_col) != 1L ||
+            !weight_col %in% names(edges) || !is.numeric(edges[[weight_col]]) ||
+            any(!is.finite(edges[[weight_col]]))) {
+            stop("weight_col must name one finite numeric edge-weight column.",
+                call. = FALSE)
+        }
+        weight <- as.numeric(edges[[weight_col]])
+    }
+    if (is.null(layer_cols)) {
+        layer <- rep("__SPARQ_DEFAULT_LAYER__", nrow(edges))
+    } else {
+        if (!is.character(layer_cols) || !length(layer_cols) ||
+            anyNA(layer_cols) || anyDuplicated(layer_cols) ||
+            any(!layer_cols %in% names(edges))) {
+            stop("layer_cols must name unique columns in edges.", call. = FALSE)
+        }
+        layer_values <- lapply(layer_cols, function(column) {
+            value <- as.character(edges[[column]])
+            if (anyNA(value) || any(!nzchar(value))) {
+                stop("Network layer values must be nonmissing and nonempty.",
+                    call. = FALSE)
+            }
+            paste0(.sparq_network_encode(column), .sparq_network_encode(value))
+        })
+        layer <- do.call(paste0, layer_values)
+    }
+    if (!directed && length(source)) {
+        swap <- source > target
+        old_source <- source
+        source[swap] <- target[swap]
+        target[swap] <- old_source[swap]
+    }
+    edge_key <- .sparq_network_edge_key(source, target, layer)
+    if (anyDuplicated(edge_key)) {
+        stop(paste(
+            "Duplicate network edge identities are not allowed;",
+            "aggregate them explicitly in the method adapter."
+        ), call. = FALSE)
+    }
+    standardized <- data.frame(
+        source = source,
+        target = target,
+        layer = layer,
+        weight = weight,
+        edge_key = edge_key,
+        stringsAsFactors = FALSE
+    )
+    standardized <- standardized[order(standardized$edge_key), , drop = FALSE]
+    rownames(standardized) <- NULL
+    out <- list(
+        edges = standardized,
+        nodes = sort(nodes),
+        directed = directed,
+        weight_semantics = if (is.null(weight_col)) "binary_unit_weight" else weight_col,
+        layer_semantics = if (is.null(layer_cols)) character() else layer_cols
+    )
+    class(out) <- "sparq_network_result"
+    out
+}
+sparq_compare_network <- function(full_network, perturbed_network) {
+    if (!inherits(full_network, "sparq_network_result") ||
+        !inherits(perturbed_network, "sparq_network_result")) {
+        stop("Both inputs must be created by sparq_network_result().",
+            call. = FALSE)
+    }
+    if (!identical(full_network$directed, perturbed_network$directed)) {
+        stop("Reference and perturbed networks disagree on directionality.",
+            call. = FALSE)
+    }
+    if (!identical(full_network$layer_semantics,
+        perturbed_network$layer_semantics)) {
+        stop("Reference and perturbed networks disagree on layer semantics.",
+            call. = FALSE)
+    }
+    if (!identical(full_network$weight_semantics,
+        perturbed_network$weight_semantics)) {
+        stop("Reference and perturbed networks disagree on weight semantics.",
+            call. = FALSE)
+    }
+    common_nodes <- intersect(full_network$nodes, perturbed_network$nodes)
+    if (length(common_nodes) < 2L) {
+        stop("At least two commonly evaluable network nodes are required.",
+            call. = FALSE)
+    }
+    induce <- function(network) {
+        edge <- network$edges
+        edge[
+            edge$source %in% common_nodes & edge$target %in% common_nodes &
+                edge$weight != 0,
+            , drop = FALSE
+        ]
+    }
+    reference <- induce(full_network)
+    perturbed <- induce(perturbed_network)
+    edge_keys <- union(reference$edge_key, perturbed$edge_key)
+    if (!length(edge_keys)) {
+        stop("The networks have no nonzero edges on commonly evaluable nodes.",
+            call. = FALSE)
+    }
+    reference_weight <- setNames(rep(0, length(edge_keys)), edge_keys)
+    perturbed_weight <- reference_weight
+    reference_weight[reference$edge_key] <- reference$weight
+    perturbed_weight[perturbed$edge_key] <- perturbed$weight
+
+    reference_channel <- c(pmax(reference_weight, 0), pmax(-reference_weight, 0))
+    perturbed_channel <- c(pmax(perturbed_weight, 0), pmax(-perturbed_weight, 0))
+    channel_max <- pmax(reference_channel, perturbed_channel)
+    channel_min <- pmin(reference_channel, perturbed_channel)
+    denominator <- sum(channel_max)
+    if (!is.finite(denominator) || denominator <= 0) {
+        stop("The networks have no positive absolute edge-weight mass to compare.",
+            call. = FALSE)
+    }
+    weighted_similarity <- sum(channel_min) / denominator
+    weighted_disagreement <- 1 - weighted_similarity
+
+    reference_active <- reference$edge_key
+    perturbed_active <- perturbed$edge_key
+    edge_union <- union(reference_active, perturbed_active)
+    edge_intersection <- intersect(reference_active, perturbed_active)
+    edge_jaccard <- length(edge_intersection) / length(edge_union)
+
+    reference_total <- sum(abs(reference_weight))
+    perturbed_total <- sum(abs(perturbed_weight))
+    magnitude_disagreement <- abs(reference_total - perturbed_total) /
+        max(reference_total, perturbed_total)
+    reference_distribution <- reference_channel / reference_total
+    perturbed_distribution <- perturbed_channel / perturbed_total
+    composition_disagreement <- if (reference_total > 0 && perturbed_total > 0) {
+        0.5 * sum(abs(reference_distribution - perturbed_distribution))
+    } else {
+        1
+    }
+    shared_index <- reference_weight != 0 & perturbed_weight != 0
+    sign_disagreement <- if (any(shared_index)) {
+        mean(sign(reference_weight[shared_index]) !=
+            sign(perturbed_weight[shared_index]))
+    } else {
+        NA_real_
+    }
+
+    data.frame(
+        edge_weighted_jaccard = weighted_similarity,
+        edge_weighted_disagreement = weighted_disagreement,
+        edge_jaccard = edge_jaccard,
+        edge_topology_disagreement = 1 - edge_jaccard,
+        edge_magnitude_disagreement = magnitude_disagreement,
+        edge_composition_disagreement = composition_disagreement,
+        shared_edge_sign_disagreement = sign_disagreement,
+        n_reference_nodes = length(full_network$nodes),
+        n_perturbed_nodes = length(perturbed_network$nodes),
+        n_common_evaluable_nodes = length(common_nodes),
+        reference_node_coverage = length(common_nodes) / length(full_network$nodes),
+        perturbed_node_coverage = length(common_nodes) / length(perturbed_network$nodes),
+        n_reference_evaluable_edges = nrow(reference),
+        n_perturbed_evaluable_edges = nrow(perturbed),
+        n_shared_edges = length(edge_intersection),
+        n_edge_union = length(edge_union),
+        reference_absolute_edge_weight = reference_total,
+        perturbed_absolute_edge_weight = perturbed_total,
+        instability = weighted_disagreement,
+        stringsAsFactors = FALSE
+    )
+}
+sparq_compare_graph <- function(full_edges, perturbed_edges) {
+    network_input <- c(
+        inherits(full_edges, "sparq_network_result"),
+        inherits(perturbed_edges, "sparq_network_result")
+    )
+    if (any(network_input)) {
+        if (!all(network_input)) {
+            stop(paste(
+                "Reference and perturbed graph outputs must both be",
+                "sparq_network_result objects."
+            ), call. = FALSE)
+        }
+        return(sparq_compare_network(full_edges, perturbed_edges))
+    }
+    if (is.data.frame(full_edges) || is.data.frame(perturbed_edges)) {
+        stop(paste(
+            "Raw edge data frames are ambiguous. Use sparq_network_result()",
+            "to declare endpoints, weights, layers, nodes, and directionality."
+        ), call. = FALSE)
+    }
     a <- unique(as.character(full_edges))
     b <- unique(as.character(perturbed_edges))
-    if (anyNA(c(a, b)))
-        stop("Edge IDs cannot contain missing values.")
+    if (!length(a) || !length(b) || anyNA(c(a, b)) ||
+        any(!nzchar(c(a, b)))) {
+        stop("Legacy edge-ID vectors must be nonempty and nonmissing.",
+            call. = FALSE)
+    }
     u <- union(a, b)
-    if (!length(u))
-        stop("Two empty graphs do not provide assessable edge agreement.")
-    j <- length(intersect(a, b))/length(u)
-    data.frame(edge_jaccard = j, instability = 1 - j)
+    j <- length(intersect(a, b)) / length(u)
+    data.frame(
+        edge_jaccard = j,
+        edge_topology_disagreement = 1 - j,
+        instability = 1 - j,
+        stringsAsFactors = FALSE
+    )
 }
 .sparq_partition_ari_component <-
 function (full_labels, perturbed_labels)

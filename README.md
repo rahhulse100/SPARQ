@@ -170,7 +170,7 @@ The four built-in result classes are:
 | --- | --- | --- | --- |
 | `partition` | spatial domains, clusters, cell labels | normalized VI + fixed-graph edge disagreement | explicit maximum structural instability |
 | `ranked` | genes, pathways, ligand--receptor pairs | top-*k* Jaccard, replacement, rank correlation | explicit minimum top-*k* Jaccard |
-| `graph` | neighborhood or interaction edges | edge Jaccard | explicit minimum edge Jaccard |
+| `graph` | binary or signed, weighted, directed, multilayer networks | sign-aware weighted edge Jaccard on commonly evaluable nodes; binary edges reduce exactly to edge Jaccard | continuous instability; an optional decision rule is caller-defined |
 | `scalar` | activity, abundance, effect size | normalized absolute change | explicit maximum normalized change |
 
 Ranked methods may return different table and score formats, but SPARQ's
@@ -239,7 +239,13 @@ assessment
 #   Completed perturbations: 100/100; failed: 0
 ```
 
-For domain analysis, the supplied analysis function must return a named vector of spot IDs and domain labels. For ranked and graph analyses, it must return an ordered unique feature vector or canonical edge-ID vector, respectively.
+For domain analysis, the supplied analysis function must return a named vector
+of spot IDs and domain labels. A ranked analysis returns an ordered unique
+feature vector. A graph analysis can return a canonical binary edge-ID vector
+for compatibility or a `sparq_network_result()` that explicitly declares node,
+weight, layer, and direction semantics. The standardized network contract is
+required when edge weights, signed effects, layers, or changing evaluable-node
+sets matter.
 
 ## Reusing an existing R script
 

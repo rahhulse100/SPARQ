@@ -43,7 +43,8 @@ sparq_assess_spatial(object, analysis_function,
   \item{analysis_function}{A function accepting the complete or perturbed input
   and returning the selected output type.}
   \item{output_type}{The result representation: one numeric scalar, an ordered
-  feature vector, named spot labels, or canonical graph edge IDs.}
+  feature vector, named spot labels, canonical graph edge IDs, or a
+  standardized network object created by \code{sparq_network_result}.}
   \item{preset}{One of \code{"quick"} (25 perturbations), \code{"standard"}
   (100 perturbations), or \code{"thorough"} (500 perturbations). A preset sets
   retention, minimum iterations, bootstrap budgets, and progress frequency;

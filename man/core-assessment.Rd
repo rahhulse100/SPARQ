@@ -25,7 +25,7 @@ sparq_assess(full_result, perturbed_results, comparator, ...)
 
 sparq_compare_scalar(full_result, perturbed_result)
 sparq_compare_ranked(full_rank, perturbed_rank, k = 100)
-sparq_compare_graph(full_graph, perturbed_graph)
+sparq_compare_graph(full_edges, perturbed_edges)
 
 sparq_support_from_comparisons(comparison_table, n_iterations = nrow(comparison_table), ...)
 }}
@@ -51,7 +51,10 @@ sparq_support_from_comparisons(comparison_table, n_iterations = nrow(comparison_
   least this many features.}
   \item{full_partition, perturbed_partition}{Named vectors of observation IDs
   and labels.}
-  \item{full_graph, perturbed_graph}{Canonical graph edge-ID vectors.}
+  \item{full_edges, perturbed_edges}{Either canonical binary edge-ID vectors,
+  retained for compatibility, or two standardized network results created by
+  \code{sparq_network_result}. Raw edge data frames are rejected because their
+  node, weight, layer, and direction semantics are ambiguous.}
   \item{comparison_table}{Rows of comparator outputs, including
   \code{instability} and optionally \code{delta}.}
   \item{...}{Support parameters, coordinate columns, seed, cache controls,

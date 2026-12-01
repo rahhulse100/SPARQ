@@ -2,6 +2,11 @@
 
 ## Development
 
+- Added a declared signed, weighted, directed, multilayer network-result
+  contract and a sign-aware weighted-Jaccard comparator. Comparisons are
+  restricted to commonly evaluable nodes, with node availability and every
+  component retained separately. Binary unit-weight graphs reduce exactly to
+  the previous edge-Jaccard distance.
 - Replaced the spatial-partition ARI/boundary-F1/domain-adjacency weighted
   comparator with two direct, method-agnostic components: normalized variation
   of information and fixed-graph edge disagreement. Authoritative instability

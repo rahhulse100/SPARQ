@@ -30,8 +30,9 @@
 #' @param max_instability Largest value of `max(normalized_vi,
 #'   edge_disagreement)` that counts as preservation.
 #' @param min_jaccard Minimum top-k Jaccard overlap that counts as preservation.
-#' @param min_edge_jaccard Minimum edge Jaccard overlap that counts as
-#'   preservation.
+#' @param min_edge_jaccard Minimum weighted edge Jaccard overlap that counts as
+#'   preservation. Binary unit-weight outputs reduce exactly to ordinary edge
+#'   Jaccard.
 #' @param max_normalized_change Largest normalized scalar change that counts as
 #'   preservation.
 #'
@@ -157,7 +158,8 @@ sparq_graph_analysis <- function(
     reliability_tolerance = 1 - min_edge_jaccard,
     required_reliability = required_reliability,
     reliability_confidence = reliability_confidence,
-    rule_name = paste0("edge_Jaccard >= ", format(min_edge_jaccard, trim = TRUE))
+    rule_name = paste0("weighted_edge_Jaccard >= ",
+      format(min_edge_jaccard, trim = TRUE))
   )
 }
 

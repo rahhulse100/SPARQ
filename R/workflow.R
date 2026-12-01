@@ -315,6 +315,89 @@ function (full_result, perturbed_results, output_type = c("scalar",
         class(out) <- "sparq_fragility"
         return(out)
     }
+    if (inherits(full_result, "sparq_network_result") ||
+        any(vapply(perturbed_results, inherits, logical(1),
+            what = "sparq_network_result"))) {
+        if (!inherits(full_result, "sparq_network_result") ||
+            !all(vapply(perturbed_results, inherits, logical(1),
+                what = "sparq_network_result"))) {
+            stop(paste(
+                "Reference and perturbed graph outputs must all be",
+                "sparq_network_result objects."
+            ), call. = FALSE)
+        }
+        all_edges <- do.call(rbind, c(
+            list(full_result$edges),
+            lapply(perturbed_results, `[[`, "edges")
+        ))
+        all_edges <- all_edges[!duplicated(all_edges$edge_key), , drop = FALSE]
+        all_edges <- all_edges[order(all_edges$edge_key), , drop = FALSE]
+        edge_ids <- all_edges$edge_key
+        n_perturbed <- length(perturbed_results)
+        evaluable_matrix <- matrix(FALSE, nrow = length(edge_ids),
+            ncol = n_perturbed)
+        selected_matrix <- evaluable_matrix
+        weight_matrix <- matrix(NA_real_, nrow = length(edge_ids),
+            ncol = n_perturbed)
+        for (index in seq_along(perturbed_results)) {
+            network <- perturbed_results[[index]]
+            evaluable <- all_edges$source %in% network$nodes &
+                all_edges$target %in% network$nodes
+            present <- match(edge_ids, network$edges$edge_key)
+            selected <- !is.na(present) & network$edges$weight[present] != 0
+            evaluable_matrix[, index] <- evaluable
+            selected_matrix[, index] <- selected & evaluable
+            weight_matrix[evaluable, index] <- 0
+            weight_matrix[selected & evaluable, index] <-
+                network$edges$weight[present[selected & evaluable]]
+        }
+        n_evaluable <- rowSums(evaluable_matrix)
+        n_selected <- rowSums(selected_matrix)
+        selection_frequency <- ifelse(n_evaluable > 0,
+            n_selected / n_evaluable, NA_real_)
+        mean_weight <- rowMeans(weight_matrix, na.rm = TRUE)
+        mean_weight[n_evaluable == 0] <- NA_real_
+        reference_match <- match(edge_ids, full_result$edges$edge_key)
+        reference_weight <- rep(0, length(edge_ids))
+        reference_weight[!is.na(reference_match)] <-
+            full_result$edges$weight[reference_match[!is.na(reference_match)]]
+        edge_table <- data.frame(
+            edge_id = edge_ids,
+            source = all_edges$source,
+            target = all_edges$target,
+            layer = all_edges$layer,
+            reference_weight = reference_weight,
+            n_evaluable = n_evaluable,
+            n_selected = n_selected,
+            selection_frequency = selection_frequency,
+            mean_perturbed_weight = mean_weight,
+            consensus_edge = !is.na(selection_frequency) &
+                selection_frequency >= min_agreement,
+            fragile_reference_edge = reference_weight != 0 &
+                (is.na(selection_frequency) |
+                    selection_frequency < min_agreement),
+            stringsAsFactors = FALSE
+        )
+        edge_table <- edge_table[order(-edge_table$selection_frequency,
+            edge_table$edge_id, na.last = TRUE), , drop = FALSE]
+        out <- list(
+            output_type = "graph",
+            network_contract = "signed_weighted_directed_multilayer",
+            min_agreement = min_agreement,
+            edges = edge_table,
+            consensus_edges = edge_table$edge_id[edge_table$consensus_edge],
+            fragile_reference_edges = edge_table$edge_id[
+                edge_table$fragile_reference_edge
+            ],
+            interpretation = paste(
+                "Edge selection frequency and mean weight use only",
+                "perturbations in which both endpoints were evaluable;",
+                "unevaluable endpoints are retained separately."
+            )
+        )
+        class(out) <- "sparq_fragility"
+        return(out)
+    }
     full_edges <- unique(as.character(full_result))
     if (!length(full_edges) || anyNA(full_edges)) {
         stop("full_result must be a nonempty vector of canonical edge IDs.",

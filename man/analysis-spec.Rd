@@ -48,7 +48,9 @@ sparq_custom_analysis(analysis_function, comparator, reliability_tolerance,
   \item{max_instability}{Largest value of
   \code{max(normalized_vi, edge_disagreement)} that counts as preservation.}
   \item{min_jaccard}{Minimum top-k Jaccard overlap that counts as preservation.}
-  \item{min_edge_jaccard}{Minimum edge Jaccard overlap that counts as preservation.}
+  \item{min_edge_jaccard}{Minimum weighted edge Jaccard overlap that counts as
+  preservation. Binary unit-weight outputs reduce exactly to ordinary edge
+  Jaccard.}
   \item{max_normalized_change}{Largest normalized scalar change that counts as preservation.}
 }
 \value{An object of class \code{sparq_analysis_spec}, accepted by \code{sparq_assess_many}.}

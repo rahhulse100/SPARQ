@@ -154,6 +154,19 @@ sparq_validate_workflow <- function(data, analysis_function,
       if (length(value) != 1L || !is.finite(value)) fail("expected one finite numeric value")
       return(list(n_returned = 1L, id_status = "not applicable"))
     }
+    if (output_type == "graph" && inherits(result, "sparq_network_result")) {
+      comparison <- tryCatch(
+        sparq_compare_network(result, result),
+        error = function(error) fail(conditionMessage(error))
+      )
+      return(list(
+        n_returned = comparison$n_reference_evaluable_edges[1],
+        id_status = paste0(
+          comparison$n_reference_nodes[1],
+          " declared evaluable network nodes"
+        )
+      ))
+    }
     values <- as.character(result)
     if (!length(values) || anyNA(values) || any(!nzchar(values))) {
       fail("expected a nonempty vector of nonmissing values")
