@@ -10,7 +10,8 @@ sparq_network_result(edges, nodes, source_col = "source",
 sparq_compare_network(full_network, perturbed_network)
 }
 \arguments{
-  \item{edges}{A data frame containing one row per unique network edge.}
+  \item{edges}{A data frame containing one row per unique network edge.
+  Self-loops are supported.}
   \item{nodes}{Unique identifiers for every node whose incident edges were
   evaluable in this analysis run, including isolated nodes.}
   \item{source_col,target_col}{Columns containing source and target node IDs.}
@@ -31,6 +32,8 @@ composition, coverage, and support components.
 \description{
 Declares a method-independent network output contract and compares two
 compatible outputs without counting unavailable endpoints as network rewiring.
+Self-loops are retained as ordinary directed or undirected edges, which allows
+autocrine and within-group network signals to be assessed without omission.
 }
 \details{
 The comparator first restricts both networks to nodes that were evaluable in

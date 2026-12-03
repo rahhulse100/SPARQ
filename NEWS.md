@@ -2,6 +2,9 @@
 
 ## Development
 
+- Standardized network results now retain self-loops so autocrine and
+  within-group communication can be assessed without dropping native edges.
+
 - Adaptive assessment now defaults to cutoff-free Monte Carlo precision
   stopping for median comparator instability. Planned batch looks use
   Bonferroni-corrected nonparametric order-statistic intervals, so stopping

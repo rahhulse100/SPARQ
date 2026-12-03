@@ -48,6 +48,31 @@ test_that("network comparator retains weight, sign, direction, and layer changes
   expect_equal(sparq_compare_network(reference, make_network(layer = "L2"))$instability, 1)
 })
 
+test_that("network comparator retains autocrine self-loop communication", {
+  reference <- sparq_network_result(
+    data.frame(
+      source = c("a", "a"), target = c("a", "b"),
+      weight = c(2, 1), pathway = c("P1", "P1")
+    ),
+    nodes = c("a", "b"), weight_col = "weight",
+    layer_cols = "pathway", directed = TRUE
+  )
+  perturbed <- sparq_network_result(
+    data.frame(
+      source = c("a", "a"), target = c("a", "b"),
+      weight = c(1, 1), pathway = c("P1", "P1")
+    ),
+    nodes = c("a", "b"), weight_col = "weight",
+    layer_cols = "pathway", directed = TRUE
+  )
+
+  observed <- sparq_compare_network(reference, perturbed)
+  expect_equal(observed$edge_weighted_jaccard, 2 / 3)
+  expect_equal(observed$instability, 1 / 3)
+  expect_equal(observed$n_reference_evaluable_edges, 2)
+  expect_true(any(reference$edges$source == reference$edges$target))
+})
+
 test_that("network result contract fails closed on ambiguous inputs", {
   expect_error(
     sparq_network_result(

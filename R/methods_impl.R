@@ -334,10 +334,6 @@ sparq_network_result <- function(edges, nodes, source_col = "source",
     if (anyNA(c(source, target)) || any(!nzchar(c(source, target)))) {
         stop("Network endpoints must be nonmissing, nonempty node IDs.", call. = FALSE)
     }
-    if (any(source == target)) {
-        stop("Self-loop edges are not supported by the network comparator.",
-            call. = FALSE)
-    }
     missing_nodes <- setdiff(unique(c(source, target)), nodes)
     if (length(missing_nodes)) {
         stop("edges contain endpoints absent from nodes: ",
