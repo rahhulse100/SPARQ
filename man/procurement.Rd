@@ -38,7 +38,9 @@ sparq_assess_procurement_adaptive(
   quality_direction = c("higher_quality_retained", "lower_quality_retained"),
   quality_strength = 1, edge_strength = 1, top_k = 100,
   result_id = "result", reference_scale = 1, seed = 1, full_result = NULL,
-  reliability_tolerance, required_reliability = 0.9,
+  stopping_mode = NULL, target_half_width = 0.05,
+  support_threshold = NULL, reliability_tolerance = NULL,
+  required_reliability = 0.9,
   reliability_confidence = 0.95, batch_size = 10,
   min_iterations = 50, max_iterations = 100, verbose = NULL, ...
 )
@@ -74,6 +76,12 @@ sparq_report_procurement(assessment, output_dir = NULL,
   greater retention probability in quality-weighted loss.}
   \item{quality_strength, edge_strength}{Nonnegative loss-model strengths.}
   \item{top_k}{Ranking depth for a ranked result.}
+  \item{stopping_mode}{Adaptive rule. Cutoff-free precision stopping is the
+  default; threshold-based modes require an explicit caller-supplied
+  threshold.}
+  \item{target_half_width}{Requested Monte Carlo precision for the median
+  instability estimate.}
+  \item{support_threshold}{Optional calibrated support threshold.}
   \item{result_id}{Identifier for the result or section.}
   \item{reference_scale}{Comparator reference scale.}
   \item{seed}{Master random seed. Scenario-specific seeds are deterministically
@@ -85,15 +93,13 @@ rerunning the baseline analysis.}
   spot-removal rerun before the scenario assessments. The preflight reference
   is reused by all scenarios.}
   \item{verbose}{Whether to print progress.}
-  \item{reliability_tolerance}{Maximum normalized comparator distance that is
-  considered preserved. This must be declared by the caller.}
+  \item{reliability_tolerance}{Optional normalized comparator distance that is
+  considered preserved when reliability-certificate stopping is requested.}
   \item{required_reliability}{Required fraction of preserved perturbations.}
   \item{reliability_confidence}{Confidence level used for each scenario's
   confidence sequence.}
   \item{batch_size, min_iterations, max_iterations}{Adaptive stopping controls.}
-  \item{...}{Additional arguments to \code{sparq_assess_workflow}, including
-  \code{reliability_tolerance}, \code{required_reliability}, or
-  \code{cache_dir}.}
+  \item{...}{Additional arguments passed to the underlying assessment.}
   \item{assessment}{A \code{sparq_procurement_assessment}.}
   \item{output_dir}{Optional new directory in which to write an audit bundle.}
   \item{include_plots}{Whether per-scenario reports include PDF plots.}

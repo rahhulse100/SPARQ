@@ -45,3 +45,45 @@ test_that("adaptive reliability uses an anytime-valid confidence sequence", {
   )
   expect_equal(fit$adaptive_decision$decision_mode, "reliability_certificate")
 })
+
+test_that("median precision intervals are simultaneous over declared looks", {
+  interval <- SPARQ:::.sparq_sequential_median_interval(
+    values = rep(0.25, 30), confidence = 0.95,
+    look_index = 1, max_looks = 48
+  )
+
+  expect_equal(interval$estimate, 0.25)
+  expect_equal(interval$lower, 0.25)
+  expect_equal(interval$upper, 0.25)
+  expect_equal(interval$half_width, 0)
+  expect_equal(interval$simultaneous_confidence, 0.95)
+  expect_equal(interval$max_looks, 48)
+  expect_gt(interval$pointwise_confidence, 0.95)
+  expect_equal(interval$method,
+    "bonferroni_order_statistic_median_sequence")
+})
+
+test_that("precision mode reports maximum iterations without a binary label", {
+  data <- data.frame(value = seq_len(100))
+  fit <- sparq_assess_adaptive(
+    data = data,
+    analysis_function = function(x) mean(x$value),
+    comparator = sparq_compare_scalar,
+    retention = 0.5,
+    target_half_width = 1e-12,
+    min_iterations = 10,
+    batch_size = 5,
+    max_iterations = 10,
+    instability_bootstrap_B = 20,
+    verbose = FALSE,
+    seed = 121
+  )
+
+  expect_equal(fit$adaptive_decision$decision_mode, "precision")
+  expect_equal(fit$adaptive_decision$decision,
+    "maximum_iterations_reached")
+  expect_equal(fit$adaptive_decision$stop_reason,
+    "maximum_iterations_reached")
+  expect_false(fit$summary$precision_target_met)
+  expect_equal(fit$adaptive_decision$n_attempted, 10)
+})

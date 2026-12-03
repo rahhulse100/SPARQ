@@ -3,11 +3,13 @@ Title: Spatial Perturbation Analysis for Reliability Quantification
 Version: 0.2.0
 Authors@R: person("Rahhul", "Elangovan", email =
         "rahhul.s.elangovan-1@ou.edu", role = c("aut", "cre"))
+Author: Rahhul Elangovan [aut, cre]
+Maintainer: Rahhul Elangovan <rahhul.s.elangovan-1@ou.edu>
 Description: Quantifies the reliability of spatial-transcriptomic analysis
         results under explicit spot-loss distributions. Provides perturbation
-        support summaries, tolerance-based reliability certificates,
-        anytime-valid adaptive stopping, retention frontiers, and cohort-level
-        reliability inference.
+        instability estimates with cutoff-free Monte Carlo precision stopping,
+        optional tolerance-based reliability certificates, retention frontiers,
+        and cohort-level reliability inference.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

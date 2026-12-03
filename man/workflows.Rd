@@ -24,6 +24,7 @@ sparq_validate_workflow(data, analysis_function,
   output_type = c("scalar", "ranked", "partition", "graph"), ...)
 
 sparq_assess_adaptive(data, analysis_function, comparator,
+  stopping_mode = NULL, target_half_width = 0.05,
   support_threshold = NULL, reliability_tolerance = NULL, ...)
 
 sparq_assess_script(data, script, input_object, result_object,
@@ -58,6 +59,12 @@ sparq_assess_spatial(object, analysis_function,
   perturbation.}
   \item{support_threshold}{A prespecified decision threshold for adaptive
   stopping. It is never inferred from the reference result.}
+  \item{stopping_mode}{Adaptive stopping rule. When omitted, cutoff-free
+  precision stopping is used unless the caller explicitly supplies a support
+  threshold or reliability tolerance.}
+  \item{target_half_width}{Maximum half-width of the simultaneous
+  nonparametric confidence interval around median instability. This controls
+  Monte Carlo precision and is not a biological reliability cutoff.}
   \item{reliability_tolerance}{Optional prespecified normalized comparator
   distance defining an acceptably preserved result. When supplied to an
   assessment, SPARQ returns a reliability decision. When supplied to adaptive
@@ -93,8 +100,10 @@ sparq_assess_spatial(object, analysis_function,
 comparison table, support summary, failed-iteration ledger, and settings.
 When a reliability tolerance is supplied, they also return a three-way
 tolerance-based reliability decision without altering score calibration.
-\code{sparq_assess_adaptive} also returns the stopping history, decision, and,
-for reliability stopping, the full anytime-valid confidence sequence.
+\code{sparq_assess_adaptive} also returns the stopping history and stopping
+result. Its default is a continuous median instability estimate with a
+sequentially corrected interval. For reliability stopping it returns the full
+anytime-valid confidence sequence.
 \code{sparq_preset} returns the exact named settings selected by a preset.
 \code{sparq_validate_workflow} returns a \code{sparq_workflow_preflight}
 object containing the reference and dry-run results plus a pass/fail table.

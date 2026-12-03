@@ -1581,7 +1581,7 @@ function (sample_data, analysis_function, comparator, truth = NULL,
                 if (!is.null(calibration_results) && model ==
                   "uniform_random") {
                   if (d$retention != d$stress_calibration_retention)
-                    stop("C–E retention differs from the stress calibration condition.")
+                    stop("C-E retention differs from the stress calibration condition.")
                   src <- calibration_results
                   b <- src$benchmark_data
                   if (!identical(src$design, d) || !setequal(b$benchmark_id,

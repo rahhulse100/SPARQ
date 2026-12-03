@@ -33,7 +33,7 @@ sparq_reliability_decision(comparison_table, tolerance,
   \item{reference_type}{Evidence source for whether scalar correction is allowed.}
   \item{true_error}{Known simulation error or latent-instability measure.}
   \item{comparison_table}{One row per attempted perturbation, including
-  code{status} and code{instability}.}
+  \code{status} and \code{instability}.}
   \item{tolerance}{Prespecified maximum normalized perturbation distance that
   still counts as preserving the result.}
   \item{required_reliability}{Prespecified minimum probability of preserving
@@ -49,8 +49,8 @@ explicit status.
 Reliability functions return binned association summaries; they do not claim
 probability calibration unless separately validated.
 \code{sparq_reliability_decision} returns the observed preservation rate, an
-exact confidence interval, and a three-way decision: code{supported},
-\code{not_supported}, or code{inconclusive}. Failed perturbation runs count
+exact confidence interval, and a three-way decision: \code{supported},
+\code{not_supported}, or \code{inconclusive}. Failed perturbation runs count
 as not preserving the result.
 }
 \examples{

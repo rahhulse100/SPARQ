@@ -356,7 +356,7 @@ print.sparq_adaptive_assessment <- function(x, ...) {
   sparq_print_assessment(x, label = "adaptive assessment")
   if (is.data.frame(x$adaptive_decision) && nrow(x$adaptive_decision) == 1L) {
     cat(
-      "  Adaptive decision: ", x$adaptive_decision$decision[1],
+      "  Adaptive stopping result: ", x$adaptive_decision$decision[1],
       " (", x$adaptive_decision$stop_reason[1], ")\n", sep = ""
     )
   }

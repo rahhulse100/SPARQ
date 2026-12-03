@@ -2,6 +2,12 @@
 
 ## Development
 
+- Adaptive assessment now defaults to cutoff-free Monte Carlo precision
+  stopping for median comparator instability. Planned batch looks use
+  Bonferroni-corrected nonparametric order-statistic intervals, so stopping
+  controls numerical precision without assigning reliable/unreliable labels.
+  Calibrated-support and reliability-certificate stopping remain available
+  only when explicitly requested with their corresponding thresholds.
 - Added a declared signed, weighted, directed, multilayer network-result
   contract and a sign-aware weighted-Jaccard comparator. Comparisons are
   restricted to commonly evaluable nodes, with node availability and every

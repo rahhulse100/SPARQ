@@ -34,3 +34,27 @@ test_that("adaptive procurement keeps scenario decisions independent", {
     is.data.frame(x$adaptive_decision) && nrow(x$adaptive_decision) == 1L
   }, logical(1))))
 })
+
+test_that("adaptive procurement defaults to continuous precision estimates", {
+  data <- data.frame(value = 1:30, x = 1:30, y = 30:1)
+  fit <- sparq_assess_procurement_adaptive(
+    data = data,
+    analysis_function = function(x) mean(x$value),
+    output_type = "scalar",
+    scenarios = "uniform_random",
+    retention = 1,
+    target_half_width = 0.01,
+    batch_size = 5,
+    min_iterations = 10,
+    max_iterations = 20,
+    instability_bootstrap_B = 20,
+    verbose = FALSE,
+    seed = 18
+  )
+
+  expect_equal(fit$settings$stopping_mode, "precision")
+  expect_equal(fit$scenario_summary$decision_mode, "precision")
+  expect_equal(fit$scenario_summary$decision, "precision_reached")
+  expect_equal(fit$scenario_summary$instability_median, 0)
+  expect_output(print(fit), "instability")
+})

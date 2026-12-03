@@ -23,15 +23,50 @@ test_that("adaptive assessment stops after a conclusive support interval", {
     c("above_threshold", "below_threshold", "inconclusive"))
 })
 
-test_that("adaptive assessment requires a user-specified threshold", {
-  data <- data.frame(value = 1:10)
+test_that("adaptive assessment defaults to cutoff-free precision stopping", {
+  data <- data.frame(value = 1:30)
+  fit <- sparq_assess_adaptive(
+    data = data,
+    analysis_function = function(x) mean(x$value),
+    comparator = sparq_compare_scalar,
+    retention = 1,
+    target_half_width = 0.01,
+    batch_size = 5,
+    min_iterations = 10,
+    max_iterations = 20,
+    instability_bootstrap_B = 20,
+    verbose = FALSE,
+    seed = 9
+  )
+
+  expect_equal(fit$adaptive_decision$decision_mode, "precision")
+  expect_equal(fit$adaptive_decision$decision, "precision_reached")
+  expect_equal(fit$adaptive_decision$stop_reason,
+    "target_precision_reached")
+  expect_equal(fit$adaptive_decision$n_attempted, 10)
+  expect_equal(fit$adaptive_decision$instability_estimate, 0)
+  expect_equal(fit$adaptive_decision$achieved_half_width, 0)
+  expect_equal(fit$adaptive_decision$interval_method,
+    "bonferroni_order_statistic_median_sequence")
+  expect_true(fit$summary$precision_target_met)
+  expect_true(all(c(
+    "sequential_instability_ci_low",
+    "sequential_instability_ci_high",
+    "sequential_instability_ci_half_width"
+  ) %in% names(fit$adaptive_history)))
+})
+
+test_that("precision stopping rejects decision thresholds", {
+  data <- data.frame(value = 1:20)
   expect_error(
     sparq_assess_adaptive(
       data = data,
       analysis_function = function(x) mean(x$value),
-      comparator = sparq_compare_scalar
+      comparator = sparq_compare_scalar,
+      stopping_mode = "precision",
+      support_threshold = 0.8
     ),
-    "support_threshold"
+    "does not use"
   )
 })
 
@@ -51,7 +86,7 @@ test_that("adaptive assessments provide a compact S3 summary", {
     verbose = FALSE
   )
 
-  expect_output(print(fit), "Adaptive decision")
+  expect_output(print(fit), "Adaptive stopping result")
 })
 
 test_that("adaptive and fixed retention-one assessments agree on support", {

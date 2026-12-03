@@ -205,16 +205,19 @@ assessment <- sparq_assess_procurement_adaptive(
   output_type = "partition",
   partition_graph = tissue_edges,
   x_col = "x", y_col = "y", quality_col = "library_size",
-  reliability_tolerance = domain_tolerance,
-  required_reliability = 0.90,
-  reliability_confidence = 0.95
+  stopping_mode = "precision",
+  target_half_width = 0.05,
+  min_iterations = 30,
+  batch_size = 10,
+  max_iterations = 500
 )
 ```
 
-The tolerance is an explicit study choice on
-`max(normalized_vi, edge_disagreement)`; SPARQ does not infer it from pathology
-or a held-out clean result. The comparator does not reconstruct missing spots
-or alter BANKSY labels.
+This default reports continuous instability and a sequentially corrected
+uncertainty interval; it does not label the result reliable or unreliable. A
+tolerance remains available as an explicit study choice, but SPARQ does not
+infer one from pathology or a held-out clean result. The comparator does not
+reconstruct missing spots or alter BANKSY labels.
 
 The assessment functions remain separate by design.  `sparq_assess_many()` is
 for several analyses on the same retained-spot sets;
@@ -302,20 +305,23 @@ adaptive_assessment <- sparq_assess_adaptive(
   analysis_function = function(data) mean(data$signature_score),
   comparator = sparq_compare_scalar,
   retention = 0.75,
-  support_threshold = 0.80,
+  stopping_mode = "precision",
+  target_half_width = 0.05,
   batch_size = 10,
-  min_iterations = 50,
-  max_iterations = 100
+  min_iterations = 30,
+  max_iterations = 500
 )
 
 adaptive_assessment$adaptive_history
 adaptive_assessment$adaptive_decision
 ```
 
-For tolerance-based stopping, use `reliability_tolerance` instead of
-`support_threshold`. This avoids the support-score bootstrap at each adaptive
-check and stops as soon as the sequential reliability interval supports a final
-decision.
+Precision stopping is cutoff-free: it stops when the simultaneous interval
+around median instability reaches the requested numerical resolution. For an
+explicit tolerance-based decision, set
+`stopping_mode = "reliability_certificate"` and supply
+`reliability_tolerance`; for a calibrated support cutoff, set
+`stopping_mode = "calibrated_support"` and supply `support_threshold`.
 
 ### Sequentially valid stopping
 

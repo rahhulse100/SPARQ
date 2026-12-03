@@ -342,8 +342,15 @@ sparq_assess_procurement <- function(
 #'   comparator.
 #' @param top_k Ranking depth for a ranked result.
 #' @param retention Fraction of spots retained in every scenario.
-#' @param reliability_tolerance Maximum normalized comparator distance that is
-#'   considered preserved. This must be declared by the caller.
+#' @param stopping_mode Adaptive rule. The default is cutoff-free
+#'   `"precision"`; `"calibrated_support"` and
+#'   `"reliability_certificate"` are available only with their corresponding
+#'   caller-supplied thresholds.
+#' @param target_half_width Maximum half-width of the simultaneous median
+#'   instability interval for cutoff-free precision stopping.
+#' @param support_threshold Optional calibrated support threshold.
+#' @param reliability_tolerance Optional normalized comparator distance that is
+#'   considered preserved.
 #' @param required_reliability Required fraction of preserved perturbations.
 #' @param reliability_confidence Confidence level used for each scenario's
 #'   confidence sequence.
@@ -362,7 +369,9 @@ sparq_assess_procurement_adaptive <- function(
     retention = 0.75, quality_direction = c("higher_quality_retained", "lower_quality_retained"),
     quality_strength = 1, edge_strength = 1, top_k = 100,
     result_id = "result", reference_scale = 1, seed = 1, full_result = NULL,
-    reliability_tolerance, required_reliability = 0.9,
+    stopping_mode = NULL, target_half_width = 0.05,
+    support_threshold = NULL, reliability_tolerance = NULL,
+    required_reliability = 0.9,
     reliability_confidence = 0.95, batch_size = 10,
     min_iterations = 50, max_iterations = 100, verbose = NULL, ...) {
 
@@ -403,11 +412,52 @@ sparq_assess_procurement_adaptive <- function(
     stop("quality_col must name one finite numeric column in data.", call. = FALSE)
   }
   sparq_check_number(retention, "retention", .Machine$double.eps, 1)
-  sparq_check_number(reliability_tolerance, "reliability_tolerance", 0)
-  sparq_check_number(required_reliability, "required_reliability",
-    .Machine$double.eps, 1 - .Machine$double.eps)
-  sparq_check_number(reliability_confidence, "reliability_confidence",
-    .Machine$double.eps, 1 - .Machine$double.eps)
+  if (!is.null(support_threshold)) {
+    sparq_check_number(support_threshold, "support_threshold", 0, 1)
+  }
+  if (!is.null(reliability_tolerance)) {
+    sparq_check_number(reliability_tolerance, "reliability_tolerance", 0)
+  }
+  resolved_stopping_mode <- if (is.null(stopping_mode)) {
+    if (!is.null(reliability_tolerance)) {
+      "reliability_certificate"
+    } else if (!is.null(support_threshold)) {
+      "calibrated_support"
+    } else {
+      "precision"
+    }
+  } else {
+    match.arg(stopping_mode,
+      c("precision", "calibrated_support", "reliability_certificate"))
+  }
+  if (!is.null(support_threshold) && !is.null(reliability_tolerance)) {
+    stop("Supply either support_threshold or reliability_tolerance, not both.",
+      call. = FALSE)
+  }
+  if (resolved_stopping_mode == "precision" &&
+      (!is.null(support_threshold) || !is.null(reliability_tolerance))) {
+    stop("precision stopping does not use a decision threshold.", call. = FALSE)
+  }
+  if (resolved_stopping_mode == "calibrated_support" &&
+      is.null(support_threshold)) {
+    stop("calibrated_support stopping requires support_threshold.",
+      call. = FALSE)
+  }
+  if (resolved_stopping_mode == "reliability_certificate" &&
+      is.null(reliability_tolerance)) {
+    stop("reliability_certificate stopping requires reliability_tolerance.",
+      call. = FALSE)
+  }
+  if (resolved_stopping_mode == "precision") {
+    sparq_check_number(target_half_width, "target_half_width",
+      .Machine$double.eps)
+  }
+  if (resolved_stopping_mode == "reliability_certificate") {
+    sparq_check_number(required_reliability, "required_reliability",
+      .Machine$double.eps, 1 - .Machine$double.eps)
+    sparq_check_number(reliability_confidence, "reliability_confidence",
+      .Machine$double.eps, 1 - .Machine$double.eps)
+  }
   sparq_check_number(batch_size, "batch_size", 1, integer = TRUE)
   sparq_check_number(min_iterations, "min_iterations", 2, integer = TRUE)
   sparq_check_number(max_iterations, "max_iterations", min_iterations, integer = TRUE)
@@ -469,6 +519,9 @@ sparq_assess_procurement_adaptive <- function(
     assessments[[scenario]] <- sparq_assess_adaptive(
       data = data, analysis_function = analysis_function, comparator = comparator,
       stress_model = "uniform_random", retention = retention,
+      stopping_mode = resolved_stopping_mode,
+      target_half_width = target_half_width,
+      support_threshold = support_threshold,
       reliability_tolerance = reliability_tolerance,
       required_reliability = required_reliability,
       reliability_confidence = reliability_confidence,
@@ -497,7 +550,10 @@ sparq_assess_procurement_adaptive <- function(
     settings = list(scenarios = scenarios, retention = retention, top_k = top_k,
       x_col = x_col, y_col = y_col, quality_col = quality_col,
       quality_direction = quality_direction, quality_strength = quality_strength,
-      edge_strength = edge_strength, reliability_tolerance = reliability_tolerance,
+      edge_strength = edge_strength, stopping_mode = resolved_stopping_mode,
+      target_half_width = target_half_width,
+      support_threshold = support_threshold,
+      reliability_tolerance = reliability_tolerance,
       required_reliability = required_reliability,
       reliability_confidence = reliability_confidence, batch_size = batch_size,
       min_iterations = min_iterations, max_iterations = max_iterations,
@@ -519,9 +575,23 @@ print.sparq_procurement_assessment <- function(x, ...) {
   cat("  Reference result was shared across scenarios.\n")
   for (index in seq_len(nrow(x$scenario_summary))) {
     row <- x$scenario_summary[index, , drop = FALSE]
-    decision <- if (is.na(row$reliability_decision)) "not requested" else row$reliability_decision
-    cat("  ", row$scenario, ": support ",
-      format(row$support_quality, digits = 4), "; decision ", decision, "\n", sep = "")
+    if (identical(row$decision_mode[[1]], "precision")) {
+      cat("  ", row$scenario, ": instability ",
+        format(row$instability_median, digits = 4), "; interval [",
+        format(row$sequential_instability_ci_low, digits = 4), ", ",
+        format(row$sequential_instability_ci_high, digits = 4), "]; ",
+        row$decision[[1]], "\n", sep = "")
+    } else {
+      decision <- if (!"reliability_decision" %in% names(row) ||
+        is.na(row$reliability_decision[[1]])) {
+        row$decision[[1]]
+      } else {
+        row$reliability_decision[[1]]
+      }
+      cat("  ", row$scenario, ": support ",
+        format(row$support_quality, digits = 4), "; decision ", decision,
+        "\n", sep = "")
+    }
   }
   invisible(x)
 }
