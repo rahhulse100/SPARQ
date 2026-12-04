@@ -73,6 +73,43 @@ test_that("network comparator retains autocrine self-loop communication", {
   expect_true(any(reference$edges$source == reference$edges$target))
 })
 
+test_that("network comparator handles valid empty networks without sentinel edges", {
+  empty_edges <- data.frame(
+    source = character(), target = character(), weight = numeric(),
+    pathway = character(), stringsAsFactors = FALSE
+  )
+  empty <- sparq_network_result(
+    empty_edges, nodes = c("a", "b"), weight_col = "weight",
+    layer_cols = "pathway", directed = TRUE
+  )
+  nonempty <- sparq_network_result(
+    data.frame(source = "a", target = "b", weight = 2, pathway = "P1"),
+    nodes = c("a", "b"), weight_col = "weight",
+    layer_cols = "pathway", directed = TRUE
+  )
+
+  unchanged <- sparq_compare_network(empty, empty)
+  expect_equal(unchanged$instability, 0)
+  expect_equal(unchanged$edge_weighted_jaccard, 1)
+  expect_equal(unchanged$edge_jaccard, 1)
+  expect_equal(unchanged$edge_magnitude_disagreement, 0)
+  expect_equal(unchanged$edge_composition_disagreement, 0)
+  expect_equal(unchanged$n_edge_union, 0)
+
+  gained <- sparq_compare_network(empty, nonempty)
+  expect_equal(gained$instability, 1)
+  expect_equal(gained$edge_weighted_jaccard, 0)
+  expect_equal(gained$edge_jaccard, 0)
+  expect_equal(gained$edge_magnitude_disagreement, 1)
+  expect_equal(gained$edge_composition_disagreement, 1)
+  expect_equal(gained$n_edge_union, 1)
+
+  lost <- sparq_compare_network(nonempty, empty)
+  expect_equal(lost$instability, 1)
+  expect_equal(lost$n_reference_evaluable_edges, 1)
+  expect_equal(lost$n_perturbed_evaluable_edges, 0)
+})
+
 test_that("network result contract fails closed on ambiguous inputs", {
   expect_error(
     sparq_network_result(

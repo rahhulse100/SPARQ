@@ -47,7 +47,10 @@ Jaccard/Ruzicka distance
 It is bounded by zero and one, equals zero only for identical comparable
 weighted networks, reaches one for disjoint support or a complete sign
 reversal, and reduces exactly to ordinary edge-Jaccard distance for binary
-unit-weight networks. Node coverage is reported separately.
+unit-weight networks. When both comparable networks contain no nonzero edges,
+their similarity is defined as one and their instability as zero. Comparing an
+empty network with a nonempty network yields instability one. Node coverage is
+reported separately, and empty networks require no fabricated sentinel edge.
 }
 \examples{
 reference <- sparq_network_result(

@@ -270,9 +270,11 @@ The network comparator first induces both results onto their commonly
 evaluable nodes. It then splits signed weights into positive and negative
 channels and reports weighted-Jaccard disagreement as the primary instability.
 Topology, magnitude, composition, sign, node coverage, and edge-count
-components are retained separately. Binary unit-weight networks reduce exactly
-to ordinary edge-Jaccard disagreement. Self-loops are retained, allowing
-autocrine and within-group communication to be assessed.
+components are retained separately. Two empty comparable networks have zero
+instability, while empty-versus-nonempty has instability one; no sentinel edge
+is required. Binary unit-weight networks reduce exactly to ordinary
+edge-Jaccard disagreement. Self-loops are retained, allowing autocrine and
+within-group communication to be assessed.
 
 The assessment functions remain separate by design.  `sparq_assess_many()` is
 for several analyses on the same retained-spot sets;

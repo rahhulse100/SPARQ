@@ -301,6 +301,9 @@ function (score, truth)
 }
 .sparq_network_encode <- function(x) {
     x <- enc2utf8(as.character(x))
+    if (!length(x)) {
+        return(character())
+    }
     paste0(nchar(x, type = "bytes"), ":", x)
 }
 .sparq_network_edge_key <- function(source, target, layer) {
@@ -363,6 +366,9 @@ sparq_network_result <- function(edges, nodes, source_col = "source",
             if (anyNA(value) || any(!nzchar(value))) {
                 stop("Network layer values must be nonmissing and nonempty.",
                     call. = FALSE)
+            }
+            if (!length(value)) {
+                return(character())
             }
             paste0(.sparq_network_encode(column), .sparq_network_encode(value))
         })
@@ -437,10 +443,6 @@ sparq_compare_network <- function(full_network, perturbed_network) {
     reference <- induce(full_network)
     perturbed <- induce(perturbed_network)
     edge_keys <- union(reference$edge_key, perturbed$edge_key)
-    if (!length(edge_keys)) {
-        stop("The networks have no nonzero edges on commonly evaluable nodes.",
-            call. = FALSE)
-    }
     reference_weight <- setNames(rep(0, length(edge_keys)), edge_keys)
     perturbed_weight <- reference_weight
     reference_weight[reference$edge_key] <- reference$weight
@@ -451,27 +453,32 @@ sparq_compare_network <- function(full_network, perturbed_network) {
     channel_max <- pmax(reference_channel, perturbed_channel)
     channel_min <- pmin(reference_channel, perturbed_channel)
     denominator <- sum(channel_max)
-    if (!is.finite(denominator) || denominator <= 0) {
-        stop("The networks have no positive absolute edge-weight mass to compare.",
+    if (!is.finite(denominator) || denominator < 0) {
+        stop("Network comparison produced invalid absolute edge-weight mass.",
             call. = FALSE)
     }
-    weighted_similarity <- sum(channel_min) / denominator
+    weighted_similarity <- if (denominator == 0) 1 else
+        sum(channel_min) / denominator
     weighted_disagreement <- 1 - weighted_similarity
 
     reference_active <- reference$edge_key
     perturbed_active <- perturbed$edge_key
     edge_union <- union(reference_active, perturbed_active)
     edge_intersection <- intersect(reference_active, perturbed_active)
-    edge_jaccard <- length(edge_intersection) / length(edge_union)
+    edge_jaccard <- if (!length(edge_union)) 1 else
+        length(edge_intersection) / length(edge_union)
 
     reference_total <- sum(abs(reference_weight))
     perturbed_total <- sum(abs(perturbed_weight))
-    magnitude_disagreement <- abs(reference_total - perturbed_total) /
-        max(reference_total, perturbed_total)
-    reference_distribution <- reference_channel / reference_total
-    perturbed_distribution <- perturbed_channel / perturbed_total
+    maximum_total <- max(reference_total, perturbed_total)
+    magnitude_disagreement <- if (maximum_total == 0) 0 else
+        abs(reference_total - perturbed_total) / maximum_total
     composition_disagreement <- if (reference_total > 0 && perturbed_total > 0) {
+        reference_distribution <- reference_channel / reference_total
+        perturbed_distribution <- perturbed_channel / perturbed_total
         0.5 * sum(abs(reference_distribution - perturbed_distribution))
+    } else if (reference_total == 0 && perturbed_total == 0) {
+        0
     } else {
         1
     }
