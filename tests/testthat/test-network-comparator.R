@@ -15,7 +15,7 @@ test_that("weighted-network comparator reduces exactly to binary edge Jaccard", 
   expect_equal(observed$instability, legacy$instability)
 })
 
-test_that("unevaluable endpoints are separated from network instability", {
+test_that("unevaluable endpoints contribute through explicit node coverage", {
   reference <- sparq_network_result(
     data.frame(source = c("a", "a", "b"), target = c("b", "c", "c")),
     nodes = c("a", "b", "c"), directed = FALSE
@@ -25,10 +25,38 @@ test_that("unevaluable endpoints are separated from network instability", {
     nodes = c("a", "b"), directed = FALSE
   )
   observed <- sparq_compare_network(reference, perturbed)
-  expect_equal(observed$instability, 0)
+  expect_equal(observed$edge_weighted_disagreement, 0)
+  expect_equal(observed$instability, 1 / 3)
   expect_equal(observed$reference_node_coverage, 2 / 3)
+  expect_equal(observed$node_coverage_disagreement, 1 / 3)
   expect_equal(observed$n_reference_evaluable_edges, 1)
   expect_equal(observed$n_perturbed_evaluable_edges, 1)
+})
+
+test_that("loss of a CellChat-style evaluable group contributes to instability", {
+  reference <- sparq_network_result(
+    data.frame(
+      source = character(), target = character(), weight = numeric(),
+      pathway = character()
+    ),
+    nodes = c("connective", "tumour"), weight_col = "weight",
+    layer_cols = "pathway", directed = TRUE
+  )
+  perturbed <- sparq_network_result(
+    data.frame(
+      source = character(), target = character(), weight = numeric(),
+      pathway = character()
+    ),
+    nodes = "tumour", weight_col = "weight", layer_cols = "pathway",
+    directed = TRUE
+  )
+
+  observed <- sparq_compare_network(reference, perturbed)
+  expect_equal(observed$edge_weighted_disagreement, 0)
+  expect_equal(observed$reference_node_coverage, 0.5)
+  expect_equal(observed$node_coverage_disagreement, 0.5)
+  expect_equal(observed$instability, 0.5)
+  expect_equal(observed$n_common_evaluable_nodes, 1)
 })
 
 test_that("network comparator retains weight, sign, direction, and layer changes", {

@@ -428,8 +428,8 @@ sparq_compare_network <- function(full_network, perturbed_network) {
             call. = FALSE)
     }
     common_nodes <- intersect(full_network$nodes, perturbed_network$nodes)
-    if (length(common_nodes) < 2L) {
-        stop("At least two commonly evaluable network nodes are required.",
+    if (!length(common_nodes)) {
+        stop("At least one commonly evaluable network node is required.",
             call. = FALSE)
     }
     induce <- function(network) {
@@ -489,6 +489,10 @@ sparq_compare_network <- function(full_network, perturbed_network) {
     } else {
         NA_real_
     }
+    reference_node_coverage <- length(common_nodes) / length(full_network$nodes)
+    perturbed_node_coverage <- length(common_nodes) / length(perturbed_network$nodes)
+    node_coverage_disagreement <- 1 - reference_node_coverage
+    instability <- max(weighted_disagreement, node_coverage_disagreement)
 
     data.frame(
         edge_weighted_jaccard = weighted_similarity,
@@ -501,15 +505,16 @@ sparq_compare_network <- function(full_network, perturbed_network) {
         n_reference_nodes = length(full_network$nodes),
         n_perturbed_nodes = length(perturbed_network$nodes),
         n_common_evaluable_nodes = length(common_nodes),
-        reference_node_coverage = length(common_nodes) / length(full_network$nodes),
-        perturbed_node_coverage = length(common_nodes) / length(perturbed_network$nodes),
+        reference_node_coverage = reference_node_coverage,
+        perturbed_node_coverage = perturbed_node_coverage,
+        node_coverage_disagreement = node_coverage_disagreement,
         n_reference_evaluable_edges = nrow(reference),
         n_perturbed_evaluable_edges = nrow(perturbed),
         n_shared_edges = length(edge_intersection),
         n_edge_union = length(edge_union),
         reference_absolute_edge_weight = reference_total,
         perturbed_absolute_edge_weight = perturbed_total,
-        instability = weighted_disagreement,
+        instability = instability,
         stringsAsFactors = FALSE
     )
 }

@@ -272,7 +272,9 @@ channels and reports weighted-Jaccard disagreement as the primary instability.
 Topology, magnitude, composition, sign, node coverage, and edge-count
 components are retained separately. Two empty comparable networks have zero
 instability, while empty-versus-nonempty has instability one; no sentinel edge
-is required. Binary unit-weight networks reduce exactly to ordinary
+is required. Loss of a reference node contributes through one minus reference
+node coverage, and the primary instability is the maximum of that component
+and weighted-edge disagreement. Binary unit-weight networks reduce exactly to ordinary
 edge-Jaccard disagreement. Self-loops are retained, allowing autocrine and
 within-group communication to be assessed.
 

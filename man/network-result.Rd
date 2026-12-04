@@ -49,8 +49,11 @@ weighted networks, reaches one for disjoint support or a complete sign
 reversal, and reduces exactly to ordinary edge-Jaccard distance for binary
 unit-weight networks. When both comparable networks contain no nonzero edges,
 their similarity is defined as one and their instability as zero. Comparing an
-empty network with a nonempty network yields instability one. Node coverage is
-reported separately, and empty networks require no fabricated sentinel edge.
+empty network with a nonempty network yields edge disagreement one. Loss of a
+reference node is retained separately from edge rewiring as
+eqn{1 - C}, where eqn{C} is reference-node coverage. The reported network
+instability is the maximum of weighted-edge disagreement and reference-node
+coverage disagreement. Empty networks require no fabricated sentinel edge.
 }
 \examples{
 reference <- sparq_network_result(
