@@ -1,11 +1,3 @@
-sparq_apply_builtin_calibration <- function(support_quality, calibration_model) {
-    probability <- predict(calibration_model$model, newdata = data.frame(support_quality = support_quality), 
-        type = "response")
-    support_class <- ifelse(support_quality >= calibration_model$threshold, "supported", "insufficient")
-    data.frame(support_quality = support_quality, support_probability = probability, support_threshold = calibration_model$threshold, 
-        support_class = support_class, stringsAsFactors = FALSE)
-}
-
 sparq_bias <- function(data, result_id_col = "result_id", theta_full_col = "theta_full", theta_pert_col = "theta_pert") {
     sparq_validate_results(data, required_cols = c(result_id_col, theta_full_col, theta_pert_col))
     ids <- unique(as.character(data[[result_id_col]]))
@@ -220,48 +212,6 @@ sparq_decide <- function(calibration_table) {
         stop("Missing required calibration columns: ", paste(missing, collapse = ", "), call. = FALSE)
     }
     calibration_table
-}
-
-sparq_fit_builtin_calibration <- function(benchmark, train_fraction = 0.7, seed = 1) {
-    required <- c("support_quality", "truth")
-    missing <- setdiff(required, names(benchmark))
-    if (length(missing)) {
-        stop("Benchmark is missing: ", paste(missing, collapse = ", "), call. = FALSE)
-    }
-    benchmark <- benchmark[is.finite(benchmark$support_quality) & !is.na(benchmark$truth), , drop = FALSE]
-    benchmark$truth <- as.integer(benchmark$truth)
-    set.seed(seed)
-    train_index <- sample(seq_len(nrow(benchmark)), size = floor(train_fraction * nrow(benchmark)))
-    train <- benchmark[train_index, , drop = FALSE]
-    test <- benchmark[-train_index, , drop = FALSE]
-    fit <- glm(truth ~ support_quality, data = train, family = binomial())
-    threshold_grid <- seq(0.01, 0.99, length.out = 500)
-    train_performance <- do.call(rbind, lapply(threshold_grid, function(threshold) {
-        predicted <- train$support_quality >= threshold
-        sensitivity <- mean(predicted[train$truth == 1])
-        specificity <- mean(!predicted[train$truth == 0])
-        data.frame(threshold = threshold, sensitivity = sensitivity, specificity = specificity, balanced_accuracy = (sensitivity + 
-            specificity)/2)
-    }))
-    best_threshold <- train_performance[which.max(train_performance$balanced_accuracy), "threshold"]
-    test_probability <- predict(fit, newdata = test, type = "response")
-    test_prediction <- test_probability >= 0.5
-    test_support_prediction <- test$support_quality >= best_threshold
-    test_sensitivity <- mean(test_support_prediction[test$truth == 1])
-    test_specificity <- mean(!test_support_prediction[test$truth == 0])
-    test_balanced_accuracy <- mean(c(test_sensitivity, test_specificity))
-    list(model = fit, threshold = best_threshold, train_performance = train_performance, heldout_sensitivity = test_sensitivity, 
-        heldout_specificity = test_specificity, heldout_balanced_accuracy = test_balanced_accuracy, heldout_predictions = data.frame(support_quality = test$support_quality, 
-            truth = test$truth, predicted_probability = test_probability, predicted_class = test_prediction, 
-            predicted_support = test_support_prediction))
-}
-
-sparq_make_truth_benchmark <- function(n_stable = 200, n_unstable = 200, seed = 1) {
-    set.seed(seed)
-    stable_support <- rbeta(n_stable, shape1 = 18, shape2 = 2)
-    unstable_support <- rbeta(n_unstable, shape1 = 5, shape2 = 5)
-    data.frame(result_id = paste0("benchmark_", seq_len(n_stable + n_unstable)), support_quality = c(stable_support, 
-        unstable_support), truth = c(rep(1, n_stable), rep(0, n_unstable)), stringsAsFactors = FALSE)
 }
 
 sparq_pipeline <- function(data, min_iterations = 50, min_direction_consistency = 0.7, max_sign_flip_rate = 0.3, 

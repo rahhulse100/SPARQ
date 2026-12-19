@@ -155,16 +155,15 @@ sparq_validate_workflow <- function(data, analysis_function,
       return(list(n_returned = 1L, id_status = "not applicable"))
     }
     if (output_type == "graph" && inherits(result, "sparq_network_result")) {
-      comparison <- tryCatch(
-        sparq_compare_network(result, result),
-        error = function(error) fail(conditionMessage(error))
-      )
-      return(list(
-        n_returned = comparison$n_reference_evaluable_edges[1],
-        id_status = paste0(
-          comparison$n_reference_nodes[1],
-          " declared evaluable network nodes"
+      if (stage == "Reference") {
+        tryCatch(
+          .sparq_assert_assessable_reference(result),
+          error = function(error) fail(conditionMessage(error))
         )
+      }
+      return(list(
+        n_returned = sum(result$edges$weight != 0),
+        id_status = paste0(length(result$nodes), " declared evaluable network nodes")
       ))
     }
     values <- as.character(result)

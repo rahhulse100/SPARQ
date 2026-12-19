@@ -2,6 +2,15 @@
 
 ## Development
 
+- Network instability is now the weighted-Jaccard (Ruzicka) distance over
+  every edge of both networks. Edges of a lost node count with perturbed
+  weight 0, so node loss costs the edge weight that node carried; this replaces
+  the maximum of common-node edge disagreement and node-coverage disagreement.
+  Without node loss the score is unchanged. Common-node components remain in
+  the output, and `full_weighted_disagreement` is added.
+- A reference network with no nonzero edges is now unassessable. The
+  comparator errors, and assessments stop before running perturbations, instead
+  of reporting instability 0.
 - Standardized network results now retain self-loops so autocrine and
   within-group communication can be assessed without dropping native edges.
 
@@ -12,10 +21,8 @@
   Calibrated-support and reliability-certificate stopping remain available
   only when explicitly requested with their corresponding thresholds.
 - Added a declared signed, weighted, directed, multilayer network-result
-  contract and a sign-aware weighted-Jaccard comparator. Comparisons are
-  restricted to commonly evaluable nodes, with node availability and every
-  component retained separately. Binary unit-weight graphs reduce exactly to
-  the previous edge-Jaccard distance.
+  contract and a sign-aware weighted-Jaccard comparator. Binary unit-weight
+  graphs reduce to the previous edge-Jaccard distance.
 - Replaced the spatial-partition ARI/boundary-F1/domain-adjacency weighted
   comparator with two direct, method-agnostic components: normalized variation
   of information and fixed-graph edge disagreement. Authoritative instability
@@ -32,7 +39,7 @@
   records candidate-universe diagnostics without changing top-k Jaccard
   instability.
 
-## 0.2.0
+## 0.2.0 — 2026-10-04
 
 - Spatial-domain partition assessments require a declared fixed
   tissue-geometry evaluation graph and use a three-part agreement by default:
@@ -52,7 +59,7 @@
   bundles, and agreement of adaptive and fixed assessments in a deterministic
   full-retention case.
 
-- Added a fully runnable procurement-aware vignette using a simulated spatial
+- Added a runnable procurement-aware vignette using a simulated spatial
   section, so the complete workflow can be evaluated without access to a
   laboratory-owned spatial dataset.
 - Added `sparq_assess_procurement()` and `sparq_report_procurement()` for one
@@ -63,8 +70,6 @@
 - Reports now write a reproducibility manifest, loaded-package versions,
   session information, settings, input data/row-ID fingerprints, and direct
   input row identifiers when an output directory is supplied.
-
-## 0.2.0 — 2026-10-04
 
 - Added workflow, script, spatial-object, and adaptive assessment interfaces.
 - Added `quick`, `standard`, and `thorough` presets.

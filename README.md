@@ -67,8 +67,8 @@ remotes::install_github("rahhulse100/SPARQ")
 library(SPARQ)
 ```
 
-For a fully runnable five-minute example using a simulated spatial section,
-open the procurement-aware tutorial after installation:
+For a runnable example on a simulated spatial section, open the tutorial
+after installation:
 
 ```r
 vignette("procurement-workflow", package = "SPARQ")
@@ -102,7 +102,7 @@ assessment$summary
 assessment$comparisons
 ```
 
-## Presets and familiar result methods
+## Presets and result methods
 
 Start with a named protocol instead of choosing every setting. SPARQ prints the
 resolved settings at the start of an assessment and records them in the output.
@@ -153,7 +153,7 @@ assessment$reliability_decision
 
 ## Output contracts and method adapters
 
-SPARQ compares each result in its native output space.  Use an analysis
+SPARQ compares each result in its native output space. Use an analysis
 specification when an assessment needs both a comparator and an explicit
 preservation rule. These constructors are for tolerance-based certificates;
 the cutoff-free workflow interfaces accept the same output classes without
@@ -193,7 +193,7 @@ The four built-in result classes are:
 | --- | --- | --- | --- |
 | `partition` | spatial domains, clusters, cell labels | `max(normalized VI, fixed-graph edge disagreement)` | maximum accepted structural instability |
 | `ranked` | genes, pathways, ligand--receptor pairs | `1 - top-k Jaccard` | minimum accepted top-*k* Jaccard |
-| `graph` | binary or signed, weighted, directed, multilayer networks | sign-aware weighted-Jaccard disagreement on commonly evaluable nodes | minimum accepted weighted edge Jaccard |
+| `graph` | binary or signed, weighted, directed, multilayer networks | sign-aware weighted-Jaccard (Ruzicka) distance over all edges | minimum accepted weighted edge Jaccard |
 | `scalar` | activity, abundance, effect size | absolute change, interpreted against a declared scale | maximum accepted normalized change |
 
 “Method-agnostic” refers to these result contracts, not to silently guessing a
@@ -215,9 +215,9 @@ comparator that returns a non-negative `instability` column.
 
 For a spatial-domain method such as BANKSY, SPARQ measures global partition
 change with normalized variation of information and local spatial change with
-fixed-graph edge disagreement. The authoritative instability is the maximum
-of the two components, so a severe global or local failure cannot be hidden by
-the other value. ARI is retained only as a diagnostic. A fixed tissue-geometry
+fixed-graph edge disagreement. The instability is the maximum of the two
+components, so a severe global or local failure cannot be hidden by
+the other value. ARI is reported as a diagnostic. A fixed tissue-geometry
 evaluation graph is required. Define it once from the complete tissue geometry,
 independently of the domain method, before perturbation; SPARQ induces that same
 graph onto retained spots and never rebuilds it from a perturbed result.
@@ -251,8 +251,8 @@ reconstruct missing spots or alter BANKSY labels.
 
 For neighborhood, ligand--receptor, and cell--cell communication analyses,
 declare the nodes that were evaluable in each run together with edge weights,
-layers, and directionality. Raw edge tables are intentionally rejected because
-their semantics are ambiguous.
+layers, and directionality. Raw edge tables are rejected because their
+semantics are ambiguous.
 
 ```r
 network_result <- sparq_network_result(
@@ -266,27 +266,26 @@ network_result <- sparq_network_result(
 )
 ```
 
-The network comparator first induces both results onto their commonly
-evaluable nodes. It then splits signed weights into positive and negative
-channels and reports weighted-Jaccard disagreement as the primary instability.
-Topology, magnitude, composition, sign, node coverage, and edge-count
-components are retained separately. Two empty comparable networks have zero
-instability, while empty-versus-nonempty has instability one; no sentinel edge
-is required. Loss of a reference node contributes through one minus reference
-node coverage, and the primary instability is the maximum of that component
-and weighted-edge disagreement. Binary unit-weight networks reduce exactly to ordinary
-edge-Jaccard disagreement. Self-loops are retained, allowing autocrine and
-within-group communication to be assessed.
+The network comparator splits signed weights into positive and negative
+channels and reports the weighted-Jaccard (Ruzicka) distance over every edge of
+both networks as the primary instability. An edge whose endpoint was lost in
+the perturbed run has perturbed weight 0, so node loss costs the share of edge
+weight that node carried. Without node loss, the score equals weighted-Jaccard
+disagreement on commonly evaluable nodes. Binary unit-weight networks reduce to
+edge-Jaccard distance. Common-node topology, magnitude, composition, sign, node
+coverage, and edge-count components are reported separately. A nonempty
+reference compared with an empty perturbed network has instability 1. A
+reference network with no nonzero edges is unassessable, and assessment stops
+before any perturbation is run. Self-loops are ordinary edges, so autocrine
+and within-group communication is assessed.
 
-The assessment functions remain separate by design.  `sparq_assess_many()` is
-for several analyses on the same retained-spot sets;
-`sparq_assess_procurement()` is for one analysis across declared support-loss
-models; and `sparq_assess_adaptive()` is for one expensive analysis with
-sequential stopping.  A study-level script can call them separately and retain
-per-analysis failure logs rather than concealing one failed method inside a
-large combined call.
+The assessment functions are separate: `sparq_assess_many()` is for several
+analyses on the same retained-spot sets, `sparq_assess_procurement()` is for
+one analysis across declared support-loss models, and `sparq_assess_adaptive()`
+is for one expensive analysis with sequential stopping. A study script can
+call them separately and keep per-analysis failure logs.
 
-SPARQ prints a compact execution log by default: the reference analysis,
+SPARQ prints an execution log by default: the reference analysis,
 perturbation progress, completed and failed reruns, median instability, and the
 descriptive support summary. A support-quality label is not a reliability
 certificate. A certificate is produced only when the analyst explicitly

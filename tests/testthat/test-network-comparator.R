@@ -15,7 +15,7 @@ test_that("weighted-network comparator reduces exactly to binary edge Jaccard", 
   expect_equal(observed$instability, legacy$instability)
 })
 
-test_that("unevaluable endpoints contribute through explicit node coverage", {
+test_that("lost nodes count through the edge mass they carried", {
   reference <- sparq_network_result(
     data.frame(source = c("a", "a", "b"), target = c("b", "c", "c")),
     nodes = c("a", "b", "c"), directed = FALSE
@@ -25,38 +25,55 @@ test_that("unevaluable endpoints contribute through explicit node coverage", {
     nodes = c("a", "b"), directed = FALSE
   )
   observed <- sparq_compare_network(reference, perturbed)
+  expect_equal(observed$instability, 2 / 3)
+  expect_equal(observed$full_weighted_disagreement, 2 / 3)
   expect_equal(observed$edge_weighted_disagreement, 0)
-  expect_equal(observed$instability, 1 / 3)
   expect_equal(observed$reference_node_coverage, 2 / 3)
   expect_equal(observed$node_coverage_disagreement, 1 / 3)
+  expect_equal(observed$n_reference_edges, 3)
+  expect_equal(observed$n_perturbed_edges, 1)
   expect_equal(observed$n_reference_evaluable_edges, 1)
-  expect_equal(observed$n_perturbed_evaluable_edges, 1)
 })
 
-test_that("loss of a CellChat-style evaluable group contributes to instability", {
+test_that("a lost low-weight group costs its share of communication, not 1/k", {
   reference <- sparq_network_result(
-    data.frame(
-      source = character(), target = character(), weight = numeric(),
-      pathway = character()
-    ),
+    data.frame(source = c("a", "a"), target = c("b", "c"), weight = c(9, 1)),
+    nodes = c("a", "b", "c"), weight_col = "weight", directed = TRUE
+  )
+  perturbed <- sparq_network_result(
+    data.frame(source = "a", target = "b", weight = 9),
+    nodes = c("a", "b"), weight_col = "weight", directed = TRUE
+  )
+  observed <- sparq_compare_network(reference, perturbed)
+  expect_equal(observed$instability, 0.1)
+  expect_equal(observed$node_coverage_disagreement, 1 / 3)
+})
+
+test_that("without node loss the score equals common-node weighted Jaccard", {
+  set.seed(4)
+  reference <- sparq_network_result(
+    data.frame(source = c("a", "a", "b", "c"), target = c("b", "c", "c", "a"),
+      weight = c(0.4, -0.2, 0.7, 0.1)),
+    nodes = c("a", "b", "c"), weight_col = "weight", directed = TRUE
+  )
+  perturbed <- sparq_network_result(
+    data.frame(source = c("a", "b", "c"), target = c("b", "c", "b"),
+      weight = c(0.3, 0.9, 0.05)),
+    nodes = c("a", "b", "c"), weight_col = "weight", directed = TRUE
+  )
+  observed <- sparq_compare_network(reference, perturbed)
+  expect_equal(observed$instability, observed$edge_weighted_disagreement)
+  expect_true(observed$instability > 0 && observed$instability < 1)
+})
+
+test_that("an empty reference network is unassessable", {
+  empty <- sparq_network_result(
+    data.frame(source = character(), target = character(), weight = numeric(),
+      pathway = character()),
     nodes = c("connective", "tumour"), weight_col = "weight",
     layer_cols = "pathway", directed = TRUE
   )
-  perturbed <- sparq_network_result(
-    data.frame(
-      source = character(), target = character(), weight = numeric(),
-      pathway = character()
-    ),
-    nodes = "tumour", weight_col = "weight", layer_cols = "pathway",
-    directed = TRUE
-  )
-
-  observed <- sparq_compare_network(reference, perturbed)
-  expect_equal(observed$edge_weighted_disagreement, 0)
-  expect_equal(observed$reference_node_coverage, 0.5)
-  expect_equal(observed$node_coverage_disagreement, 0.5)
-  expect_equal(observed$instability, 0.5)
-  expect_equal(observed$n_common_evaluable_nodes, 1)
+  expect_error(sparq_compare_network(empty, empty), "unassessable")
 })
 
 test_that("network comparator retains weight, sign, direction, and layer changes", {
@@ -101,7 +118,7 @@ test_that("network comparator retains autocrine self-loop communication", {
   expect_true(any(reference$edges$source == reference$edges$target))
 })
 
-test_that("network comparator handles valid empty networks without sentinel edges", {
+test_that("empty networks: perturbed loss scores 1, empty reference fails closed", {
   empty_edges <- data.frame(
     source = character(), target = character(), weight = numeric(),
     pathway = character(), stringsAsFactors = FALSE
@@ -116,26 +133,36 @@ test_that("network comparator handles valid empty networks without sentinel edge
     layer_cols = "pathway", directed = TRUE
   )
 
-  unchanged <- sparq_compare_network(empty, empty)
-  expect_equal(unchanged$instability, 0)
-  expect_equal(unchanged$edge_weighted_jaccard, 1)
-  expect_equal(unchanged$edge_jaccard, 1)
-  expect_equal(unchanged$edge_magnitude_disagreement, 0)
-  expect_equal(unchanged$edge_composition_disagreement, 0)
-  expect_equal(unchanged$n_edge_union, 0)
-
-  gained <- sparq_compare_network(empty, nonempty)
-  expect_equal(gained$instability, 1)
-  expect_equal(gained$edge_weighted_jaccard, 0)
-  expect_equal(gained$edge_jaccard, 0)
-  expect_equal(gained$edge_magnitude_disagreement, 1)
-  expect_equal(gained$edge_composition_disagreement, 1)
-  expect_equal(gained$n_edge_union, 1)
-
   lost <- sparq_compare_network(nonempty, empty)
   expect_equal(lost$instability, 1)
-  expect_equal(lost$n_reference_evaluable_edges, 1)
-  expect_equal(lost$n_perturbed_evaluable_edges, 0)
+  expect_equal(lost$n_reference_edges, 1)
+  expect_equal(lost$n_perturbed_edges, 0)
+  expect_equal(lost$edge_magnitude_disagreement, 1)
+
+  expect_error(sparq_compare_network(empty, nonempty), "unassessable")
+  expect_error(sparq_compare_network(empty, empty), "unassessable")
+})
+
+test_that("assessment stops before perturbing when the reference network is empty", {
+  spots <- data.frame(id = paste0("s", 1:12), x = 1:12, y = 0)
+  calls <- 0L
+  empty_analysis <- function(x) {
+    calls <<- calls + 1L
+    sparq_network_result(
+      data.frame(source = character(), target = character()),
+      nodes = sort(x$id), directed = FALSE
+    )
+  }
+  expect_error(
+    sparq_assess_workflow(
+      data = spots, analysis_function = empty_analysis,
+      output_type = "graph", retention = 0.75, n_iterations = 4,
+      min_iterations = 2, instability_bootstrap_B = 10,
+      verbose = FALSE, seed = 3
+    ),
+    "unassessable"
+  )
+  expect_equal(calls, 1L)
 })
 
 test_that("network result contract fails closed on ambiguous inputs", {
@@ -186,7 +213,7 @@ test_that("network outputs traverse workflow validation and assessment", {
     min_iterations = 2, instability_bootstrap_B = 10,
     verbose = FALSE, seed = 31, keep_perturbed_results = TRUE
   )
-  expect_true(all(c("edge_weighted_disagreement",
+  expect_true(all(c("full_weighted_disagreement", "edge_weighted_disagreement",
     "reference_node_coverage", "instability") %in% names(fit$comparisons)))
   localized <- sparq_localize_fragility(
     fit$full_result, fit$perturbed_results, output_type = "graph"

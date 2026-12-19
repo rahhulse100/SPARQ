@@ -407,6 +407,41 @@ sparq_network_result <- function(edges, nodes, source_col = "source",
     class(out) <- "sparq_network_result"
     out
 }
+.sparq_network_has_edges <- function(network) {
+    any(network$edges$weight != 0)
+}
+.sparq_assert_assessable_reference <- function(full_result) {
+    if (inherits(full_result, "sparq_network_result") &&
+        !.sparq_network_has_edges(full_result)) {
+        stop(paste(
+            "The reference network has no nonzero edges;",
+            "network instability is unassessable for this sample."
+        ), call. = FALSE)
+    }
+    invisible(TRUE)
+}
+.sparq_network_ruzicka <- function(reference, perturbed) {
+    edge_keys <- union(reference$edge_key, perturbed$edge_key)
+    reference_weight <- setNames(rep(0, length(edge_keys)), edge_keys)
+    perturbed_weight <- reference_weight
+    reference_weight[reference$edge_key] <- reference$weight
+    perturbed_weight[perturbed$edge_key] <- perturbed$weight
+    reference_channel <- c(pmax(reference_weight, 0), pmax(-reference_weight, 0))
+    perturbed_channel <- c(pmax(perturbed_weight, 0), pmax(-perturbed_weight, 0))
+    denominator <- sum(pmax(reference_channel, perturbed_channel))
+    if (!is.finite(denominator) || denominator < 0) {
+        stop("Network comparison produced invalid absolute edge-weight mass.",
+            call. = FALSE)
+    }
+    list(
+        similarity = if (denominator == 0) NA_real_ else
+            sum(pmin(reference_channel, perturbed_channel)) / denominator,
+        reference_weight = reference_weight,
+        perturbed_weight = perturbed_weight,
+        reference_channel = reference_channel,
+        perturbed_channel = perturbed_channel
+    )
+}
 sparq_compare_network <- function(full_network, perturbed_network) {
     if (!inherits(full_network, "sparq_network_result") ||
         !inherits(perturbed_network, "sparq_network_result")) {
@@ -427,46 +462,30 @@ sparq_compare_network <- function(full_network, perturbed_network) {
         stop("Reference and perturbed networks disagree on weight semantics.",
             call. = FALSE)
     }
+    .sparq_assert_assessable_reference(full_network)
+    nonzero <- function(edge) edge[edge$weight != 0, , drop = FALSE]
+    full <- .sparq_network_ruzicka(nonzero(full_network$edges),
+        nonzero(perturbed_network$edges))
+    instability <- 1 - full$similarity
+
     common_nodes <- intersect(full_network$nodes, perturbed_network$nodes)
-    if (!length(common_nodes)) {
-        stop("At least one commonly evaluable network node is required.",
-            call. = FALSE)
-    }
     induce <- function(network) {
-        edge <- network$edges
-        edge[
-            edge$source %in% common_nodes & edge$target %in% common_nodes &
-                edge$weight != 0,
-            , drop = FALSE
-        ]
+        edge <- nonzero(network$edges)
+        edge[edge$source %in% common_nodes & edge$target %in% common_nodes, ,
+            drop = FALSE]
     }
     reference <- induce(full_network)
     perturbed <- induce(perturbed_network)
-    edge_keys <- union(reference$edge_key, perturbed$edge_key)
-    reference_weight <- setNames(rep(0, length(edge_keys)), edge_keys)
-    perturbed_weight <- reference_weight
-    reference_weight[reference$edge_key] <- reference$weight
-    perturbed_weight[perturbed$edge_key] <- perturbed$weight
+    common <- .sparq_network_ruzicka(reference, perturbed)
+    weighted_similarity <- if (!length(common_nodes)) NA_real_ else
+        if (is.na(common$similarity)) 1 else common$similarity
+    reference_weight <- common$reference_weight
+    perturbed_weight <- common$perturbed_weight
 
-    reference_channel <- c(pmax(reference_weight, 0), pmax(-reference_weight, 0))
-    perturbed_channel <- c(pmax(perturbed_weight, 0), pmax(-perturbed_weight, 0))
-    channel_max <- pmax(reference_channel, perturbed_channel)
-    channel_min <- pmin(reference_channel, perturbed_channel)
-    denominator <- sum(channel_max)
-    if (!is.finite(denominator) || denominator < 0) {
-        stop("Network comparison produced invalid absolute edge-weight mass.",
-            call. = FALSE)
-    }
-    weighted_similarity <- if (denominator == 0) 1 else
-        sum(channel_min) / denominator
-    weighted_disagreement <- 1 - weighted_similarity
-
-    reference_active <- reference$edge_key
-    perturbed_active <- perturbed$edge_key
-    edge_union <- union(reference_active, perturbed_active)
-    edge_intersection <- intersect(reference_active, perturbed_active)
-    edge_jaccard <- if (!length(edge_union)) 1 else
-        length(edge_intersection) / length(edge_union)
+    edge_union <- union(reference$edge_key, perturbed$edge_key)
+    edge_intersection <- intersect(reference$edge_key, perturbed$edge_key)
+    edge_jaccard <- if (!length(common_nodes)) NA_real_ else
+        if (!length(edge_union)) 1 else length(edge_intersection) / length(edge_union)
 
     reference_total <- sum(abs(reference_weight))
     perturbed_total <- sum(abs(perturbed_weight))
@@ -474,9 +493,8 @@ sparq_compare_network <- function(full_network, perturbed_network) {
     magnitude_disagreement <- if (maximum_total == 0) 0 else
         abs(reference_total - perturbed_total) / maximum_total
     composition_disagreement <- if (reference_total > 0 && perturbed_total > 0) {
-        reference_distribution <- reference_channel / reference_total
-        perturbed_distribution <- perturbed_channel / perturbed_total
-        0.5 * sum(abs(reference_distribution - perturbed_distribution))
+        0.5 * sum(abs(common$reference_channel / reference_total -
+            common$perturbed_channel / perturbed_total))
     } else if (reference_total == 0 && perturbed_total == 0) {
         0
     } else {
@@ -491,12 +509,12 @@ sparq_compare_network <- function(full_network, perturbed_network) {
     }
     reference_node_coverage <- length(common_nodes) / length(full_network$nodes)
     perturbed_node_coverage <- length(common_nodes) / length(perturbed_network$nodes)
-    node_coverage_disagreement <- 1 - reference_node_coverage
-    instability <- max(weighted_disagreement, node_coverage_disagreement)
 
     data.frame(
+        full_weighted_jaccard = full$similarity,
+        full_weighted_disagreement = instability,
         edge_weighted_jaccard = weighted_similarity,
-        edge_weighted_disagreement = weighted_disagreement,
+        edge_weighted_disagreement = 1 - weighted_similarity,
         edge_jaccard = edge_jaccard,
         edge_topology_disagreement = 1 - edge_jaccard,
         edge_magnitude_disagreement = magnitude_disagreement,
@@ -507,7 +525,9 @@ sparq_compare_network <- function(full_network, perturbed_network) {
         n_common_evaluable_nodes = length(common_nodes),
         reference_node_coverage = reference_node_coverage,
         perturbed_node_coverage = perturbed_node_coverage,
-        node_coverage_disagreement = node_coverage_disagreement,
+        node_coverage_disagreement = 1 - reference_node_coverage,
+        n_reference_edges = sum(full_network$edges$weight != 0),
+        n_perturbed_edges = sum(perturbed_network$edges$weight != 0),
         n_reference_evaluable_edges = nrow(reference),
         n_perturbed_evaluable_edges = nrow(perturbed),
         n_shared_edges = length(edge_intersection),
@@ -1218,6 +1238,7 @@ function (data, analysis_function, comparator, stress_model = "uniform_random",
         full_result <- sparq_with_seed(sparq_seed(seed, 0, 1),
             analysis_function(data))
     }
+    .sparq_assert_assessable_reference(full_result)
     cache_prefix <- NULL
     if (!is.null(cache_dir)) {
         if (length(cache_key) != 1L || is.na(cache_key) || !nzchar(cache_key)) {
