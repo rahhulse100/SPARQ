@@ -26,34 +26,31 @@ sparq_compare_network(full_network, perturbed_network)
 \value{
 \code{sparq_network_result} returns a standardized network object.
 \code{sparq_compare_network} returns one row containing the primary
-\code{instability} and all retained topology, weight, sign, magnitude,
-composition, coverage, and support components.
+\code{instability} (also \code{full_weighted_disagreement}) and the
+common-node topology, weight, sign, magnitude, composition, node-coverage, and
+edge-count components.
 }
 \description{
-Declares a method-independent network output contract and compares two
-compatible outputs without counting unavailable endpoints as network rewiring.
-Self-loops are retained as ordinary directed or undirected edges, which allows
-autocrine and within-group network signals to be assessed without omission.
+Declares a method-independent network output contract and compares a
+reference network with a perturbed network. Self-loops are ordinary edges.
 }
 \details{
-The comparator first restricts both networks to nodes that were evaluable in
-both runs. Each signed edge weight \eqn{w_e} is split into nonnegative channels
+Each signed edge weight \eqn{w_e} is split into nonnegative channels
 \eqn{w_e^+=\max(w_e,0)} and \eqn{w_e^-=\max(-w_e,0)}. If \eqn{x} and \eqn{y}
-are the resulting channel vectors, network instability is the weighted
-Jaccard/Ruzicka distance
+are the channel vectors over every nonzero edge of both networks, network
+instability is the Ruzicka (weighted Jaccard) distance
 
 \deqn{I = 1 - \frac{\sum_j \min(x_j,y_j)}{\sum_j \max(x_j,y_j)}.}
 
-It is bounded by zero and one, equals zero only for identical comparable
-weighted networks, reaches one for disjoint support or a complete sign
-reversal, and reduces exactly to ordinary edge-Jaccard distance for binary
-unit-weight networks. When both comparable networks contain no nonzero edges,
-their similarity is defined as one and their instability as zero. Comparing an
-empty network with a nonempty network yields edge disagreement one. Loss of a
-reference node is retained separately from edge rewiring as
-eqn{1 - C}, where eqn{C} is reference-node coverage. The reported network
-instability is the maximum of weighted-edge disagreement and reference-node
-coverage disagreement. Empty networks require no fabricated sentinel edge.
+An edge whose endpoint was lost in the perturbed run has perturbed weight
+zero, so node loss costs the share of edge weight that node carried. Without
+node loss, \eqn{I} equals weighted-Jaccard disagreement on commonly evaluable
+nodes, which is also reported as \code{edge_weighted_disagreement}. \eqn{I}
+is bounded by zero and one and reduces to edge-Jaccard distance for binary
+unit-weight networks. A nonempty reference compared with an empty perturbed
+network has \eqn{I = 1}. A reference network with no nonzero edges is
+unassessable: the comparator stops with an error, and assessment functions stop
+before running perturbations.
 }
 \examples{
 reference <- sparq_network_result(

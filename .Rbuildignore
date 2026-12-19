@@ -2,3 +2,4 @@
 ^docs$
 ^SPARQ\.Rcheck$
 ^.*\.tar\.gz$
+^CITATION\.cff$

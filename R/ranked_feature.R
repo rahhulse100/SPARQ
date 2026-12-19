@@ -182,6 +182,47 @@ sparq_rank_turnover <- function(
   }, by = .(cohort, sample_id, scenario, iteration)]
 }
 
+# Column names used in data.table expressions.
+utils::globalVariables(c(
+  ".",
+  "..keep",
+  "abs_delta",
+  "calibration_bias",
+  "cohort",
+  "correction",
+  "correction_bound",
+  "correction_raw",
+  "decision",
+  "delta",
+  "direction_consistency",
+  "direction_support",
+  "estimator_direction_agreement",
+  "estimator_support",
+  "flip_support",
+  "iteration",
+  "lambda",
+  "loss_fraction",
+  "n_runs",
+  "rank_calibrated",
+  "rank_full",
+  "rank_pert",
+  "rank_shift_after_calibration",
+  "result_id",
+  "run_support",
+  "sample_id",
+  "scenario",
+  "sign_flip_rate",
+  "signal_to_uncertainty",
+  "spearman_rank_correlation",
+  "support_quality",
+  "theta_calibrated",
+  "theta_full",
+  "theta_pert",
+  "topk_jaccard",
+  "topk_replaced_fraction",
+  "uncertainty_support"
+))
+
 sparq_bias_ranked_feature <- function(
   data,
   ...

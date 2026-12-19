@@ -172,6 +172,7 @@ function(data, analysis_function, comparator,
             analysis_function(data)
         )
     }
+    .sparq_assert_assessable_reference(full_result)
 
     summarize <- function(comparison_table, n_requested, summary_seed,
         bootstrap_B = instability_bootstrap_B) {
